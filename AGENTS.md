@@ -66,10 +66,12 @@ Medical records are the most sensitive data a household has.
 - Sign-ins: an agent may start `mychart auth login` and fill the MyChart
   user id and password into the window it opened. The window exposes a
   DevTools port (`DevToolsActivePort` in its profile directory); the agent
-  checks the page's origin is the organization's MyChart host, reads each
-  secret from the owner's password manager straight into the field over
-  stdin, and never puts it in argv, output, files or screenshots of a
-  filled field. The owner clicks every consent and sharing approval, picks
+  checks the page's origin is the organization's MyChart host, or an
+  identity-provider host `docs/api.md` records for that organization
+  (Kaiser's `identityauth.kaiserpermanente.org`); any other host is the
+  owner's to fill. It reads each secret from the owner's password manager
+  straight into the field over stdin, and never puts it in argv, output,
+  files or screenshots of a filled field. The owner clicks every consent and sharing approval, picks
   the patient when it needs judgement, approves macOS dialogs, and gives
   codes sent by text. Two failed logins at one organization stop the
   attempts there, so the account does not lock.
