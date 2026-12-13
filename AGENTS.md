@@ -16,17 +16,16 @@ the `pk-cli-*` crates from [cli-common](https://github.com/piekstra/cli-common).
 | `src/epic.rs` | Epic's `VendorQuirks` (`Epic-Client-ID` on discovery, `/metadata` first, no scope on the JWT-bearer grant), `fhirUser` and the self/proxy relationship, the address a sign-in opens at Kaiser Permanente (the Start page in lowercase while Kaiser fails it) |
 | `src/registration.rs` | what Epic's developer portal needs, as pk-med-smart's `Registration` (`mychart registration`, `registration/v2`: the fields, the redirect URIs for the configured port, the 165 APIs as a selection kept equal to docs/registration.md's list by a test, the store command); one Epic app, so the sandbox's registration is production's with its own name and store command (`Which`); the `no_client` error for each, and their `ClientStatus` rows (`clients`) for `info` and `auth status` |
 | `src/browser.rs` | the default browser, when the profile's Chrome window cannot open (`MYCHART_BROWSER` overrides the system's) |
-| `src/session.rs` | a profile's contexts (`ProfileSettings`, in the config), 0.4's index (`contexts.json`, read only by `profiles migrate`), `pick`, and `Live`: a context's token for a run, renewed by pk-med-smart's `Renewer` under the refresh lock, with 0.1's rule that a 401 to a just-renewed token ends the sign-in |
-| `src/vault.rs` | the vault behind a trait, so tests use memory; `Sessions`, one profile's `SessionStore` over it, with `ProfileSessions`' entry names |
-| `src/fsutil.rs` | owner-only files written whole (`write_private`, over `pk_cli_drive::private_file`) |
+| `src/session.rs` | a profile's contexts (`ProfileSettings`, in the config), 0.4's index (`contexts.json`, for `profiles migrate` and `auth reset`), `pick`, and `Live`: a context's token for a run, renewed by pk-med-smart's `Renewer` under the refresh lock, with 0.1's rule that a 401 to a just-renewed token ends the sign-in |
+| `src/vault.rs` | `Sessions`, one profile's `SessionStore` over pk-med-smart's `ProfileSessions`, with mychart's remedies; what is left in the vault for a profile that goes (`sweep`) |
+| `src/fsutil.rs` | owner-only files written whole (`write_private`, over `pk_cli_core::private_file`) |
 | `src/fhir.rs` | `Fhir` over `pk_med_fhir::FhirClient` with `Live` as its token source; a request's error to stop or skip (`Failure`) |
 | `src/export.rs` | Epic's search plan, the export order, and the types `--since` leaves unbounded |
 | `tests/support/mock_epic.rs` | a mock Epic organization on 127.0.0.1 (also `make mock`) |
 | `docs/api.md` | Epic's behaviour and traps, quoted; read before changing auth or export |
 | `site/` | GitHub Pages (`.github/workflows/pages.yml`): `callback.html`, the https redirect registered for production, which passes the sign-in's answer on to `http://127.0.0.1:7468/callback`; `tests/site.rs` checks its policy and target. Pages serves `site/` at `own-your-health.github.io/mychart-cli`; the registered addresses under `piekstra.github.io/mychart-cli` (callback, terms, privacy) serve a copy from `piekstra/piekstra.github.io`, so a `site/` change is copied there too |
 
-medical-common v0.6.1 (pinned with cli-common v0.33.1, the tag it builds
-on) owns the protocol and the stream:
+medical-common (pinned with the cli-common tag it builds on) owns the protocol and the stream:
 
 - `pk-med-smart`: discovery, the standalone launch with PKCE, the code
   exchange, dynamic client registration with an RSA key (`RsaKey`, feature
@@ -86,7 +85,7 @@ Medical records are the most sensitive data a household has.
 ## Credentials
 
 - One vault entry per (profile, organization, patient), named
-  `<profile>/<organization>/<patient>`: an encrypted file under
+  `<storage name>/<organization>/<patient>`: an encrypted file under
   `~/.config/mychart/vault/` holding the access token, the dynamic client
   id and its private key, all sealed with one key in the Keychain (service
   `piekstra.mychart`, account `vault-key`; `pk_cli_auth::vault`). Never
@@ -99,27 +98,42 @@ Medical records are the most sensitive data a household has.
   'smart/<org>/<patient>'` raises none).
 - The vault, the refresh lock and the browser profiles are this
   computer's user's (cli-common anchors them to the home directory), not a
-  config file's: a profile name means one login whichever config names
+  config file's: a storage name means one login whichever config has
   it. `Ctx::vault_note` says so when the config is not beside the vault.
 - The config holds patient contexts, so it must stay owner-only:
-  cli-common v0.33.1's `ConfigStore::save` writes it 0600 and whole
+  cli-common's `ConfigStore::save` writes it 0600 and whole
   (temporary file, rename), tightens a 0644 file on its next save, and
   writes a symlinked config at the link's final target, keeping the link.
   Do not pin an older cli-common, whose `save` wrote in place at the
   umask's mode; `tests/cli_surface.rs` checks both.
 - A patient context carries no profile: the commands resolve it and pass
-  a `ProfileName` beside the context (`Ctx::live`, `auth::stored`,
-  `session::login_command`), so a remedy always names it.
-- Every command that uses a sign-in resolves `--profile` (or
-  `MYCHART_PROFILE`) with `pk_cli_config::profile::resolve` before the
-  vault or the network: there is no default.
+  a `StoredProfile` beside the context (`Ctx::live`, `auth::stored`). Whatever is
+  kept goes by its storage name, never by its name, which a rename changes; a
+  remedy names it (`session::login_command`).
+- Every command that uses a sign-in checks `--profile` with
+  `pk_med_records::require_profile` (`Ctx::profile`) before the vault or the
+  network: there is no default, and nothing else names one. `main` refuses the
+  flag for the others (`Command::without_profile`). `tests/profile_required.rs`
+  has every command; add a new one there.
+- Every write and removal of a sign-in holds the refresh lock, and checks there
+  that the profile is still configured. The patient goes into the config before
+  its session goes into the vault, and is put back when that fails, so what is
+  stored can be found without the vault's key. `auth logout` deletes what it found
+  before and after it waited for the lock.
+- `Sessions::held` tells a session that never reads from a keychain that did not
+  give the key and from a newer mychart's session. Only the first may be replaced
+  or called gone. `auth login` asks for the vault's key before a window opens.
+  `auth logout`, `profiles remove` and `auth reset` need no key.
+- A run ends at its first failed renewal, and at its next request once its sign-in
+  was removed: `FhirClient` keeps the first error of its token source, and
+  `Fhir::failure` asks `skippable` before it calls an error a skip.
 - Renewals run under `pk_cli_auth::refresh_lock::RefreshLock`, so an MCP
   server and a terminal never renew one sign-in at once.
 - Tests and `make verify` never read the real Keychain:
   `MYCHART_KEYCHAIN_SERVICE` names an empty service for the surface tests and
-  `smoke`, and moves the vault's files to `vault.<service>/` beside the
-  config; the in-process tests use `MemoryVault`, or a vault over
-  `MemoryKeys`, and a stand-in window that never runs Chrome.
+  `smoke`, and moves the vault's files to `vault/<service>/` and the refresh
+  lock to `token-refresh.lock`, both beside the config; the in-process tests use a vault over `MemoryKeys`, and a stand-in
+  window that never runs Chrome.
 - If a `mychart` call hangs, it waits on a Keychain approval. Stop calling it
   and tell the owner; a retry only raises another dialog.
 
@@ -150,6 +164,7 @@ Medical records are the most sensitive data a household has.
 
 - `tests/e2e.rs`: sign-in, renewal, proxy, logout, export, documents and
   `api` in-process against the mock.
+- `tests/profile_required.rs`: which commands need `--profile`, in pk-med-records' tests.
 - `tests/cli_surface.rs`: the binary's help, exit codes, JSON errors, `info`,
   completions, the directory against the mock.
 - `tests/fixture_shapes.rs`, `tests/no_personal_data.rs`.

@@ -54,7 +54,7 @@ MyChart is Epic's trademark.
 Other reads: `mychart patients list`, `mychart documents list|download`,
 `mychart api GET Patient/<id>`, and `mychart records export --ndjson`, the
 `records-stream/v1` stream medrec reads. Every command that uses a sign-in
-takes `--profile <NAME>` (or `MYCHART_PROFILE`).
+takes `--profile <NAME>`.
 
 **What needs you.** Registering the app at fhir.epic.com (an account, an
 emailed confirmation, the form). Each sign-in: MyChart's user id,
@@ -119,9 +119,10 @@ Release assets: `mychart-<target>.tar.gz` and `.sha256` for
 | Command | What it does |
 |---|---|
 | `orgs refresh\|list\|search` | Epic's directory of organizations (`org-list/v1`), downloaded at most weekly into `~/.cache/mychart` |
-| `profiles list\|add\|remove\|migrate` | The logins this install signs in as, one per MyChart account at an organization (`profile-list/v1`); `migrate [--org <ORG>] [--patient <WHO>]` moves one login's sign-ins from mychart 0.4 into one, for good |
+| `profiles list\|add\|rename\|remove\|leftovers\|migrate` | The logins this install signs in as, one per MyChart account at an organization, and what is kept that no profile has (`profile-list/v1`, `profile-change/v1`, `profile-leftovers/v1`, `profile-leftover-removed/v1`); `migrate [--org <ORG>] [--patient <WHO>]` moves one login's sign-ins from mychart 0.4 into one, for good |
 | `auth login --org <ORG> [--label <WHO>]` | Standalone patient launch in the profile's Chrome window (PKCE), then Epic's dynamic client registration so access lasts for the period chosen in MyChart |
-| `auth status` / `auth logout [--forget]` | Each of the profile's sign-ins and its state (`auth-status/v1`), and whether this install has its client ids (`clients`); remove one or all, and with `--forget` the settings other than profiles |
+| `auth status` / `auth logout [--forget]` / `auth reset` | Each of the profile's sign-ins and its state (`auth-status/v1`), and whether this install has its client ids (`clients`); remove one or all, and with `--forget` the settings other than profiles; `reset` removes every sign-in and the vault's key, for every `--config`, with what mychart 0.4 kept and this config lists, and asks first (`auth-reset/v1`) |
+| `auth key [--no-dialog] [--wait <SECONDS>]` | Asks the keychain for the vault's key and says what it did (`auth-key/v1`). Run it first after an install, at the screen |
 | `auth probe --org <ORG>` | Whether the organization knows this app's client id and redirect, without signing in (`auth-probe/v1`) |
 | `patients list [--status]` | The patients signed in, each with `self` or `proxy` (`patient-list/v1`) |
 | `records export --patient <ID> [--since D] --ndjson` | Every resource the organization serves, documents included, as `records-stream/v1` |
@@ -135,10 +136,69 @@ Release assets: `mychart-<target>.tar.gz` and `.sha256` for
 
 Every command takes `--json`. Every command that uses a sign-in (`auth
 login|status|logout`, `patients`, `records`, `documents`, `api`) takes
-`--profile <NAME>`, or `MYCHART_PROFILE`; there is no default, so one
-login's command never runs as another's. Exit codes: 0 ok, 2 usage, 3
-sign-in needed, 4 not found, 5 the organization or network failed, 6
-confirmation needed (`profiles remove` without `--force`).
+`--profile <NAME>`; there is no default, and no variable or setting picks one,
+so one login's command never runs as another's. The other commands refuse it.
+
+| Exit code | When |
+| --- | --- |
+| 0 | ok |
+| 1 | other errors. From the keychain, for every command but `auth key`: the vault's key is lost (`mychart auth reset`), or it was not given: its dialog was denied, or the keychain is locked with nobody to ask (`error.reason` is `key_not_read`; nothing is lost, so run the command again and allow it). While the dialog is open the command waits |
+| 2 | usage |
+| 3 | no sign-in is stored, the organization ended it, or what is stored does not read. `error.remedy` has the command. Also `auth key` when it was not given the vault's key: a denied dialog, `--no-dialog` when one is needed, or `--wait` ran out (`error.reason` is `key_not_read`; nothing is lost) |
+| 4 | not found |
+| 5 | the organization or the network failed; the keychain is out of reach (`error.reason` is `keychain_unreachable`: the process outlived its login session, or runs with another HOME); or another mychart held the lock on the stored sign-ins for too long. After that last one `auth logout` has deleted the sign-ins: run it again to finish |
+| 6 | a command that asks first (`auth reset`, `profiles remove`, `profiles leftovers --remove`) without a terminal to ask on and without `--force` |
+
+## Profiles
+
+What mychart keeps for a profile is its sign-ins, the vault entries `<storage
+name>/<organization>/<patient>`, and its Chrome profile.
+
+A storage name is a profile's own and never changes: the name the profile was
+added with, or for one added since `profiles rename` came, that name and 16
+random hex digits (`storage_name` in the config). So a rename keeps the sign-ins,
+and a profile removed and added again, or a config made anew, starts signed out.
+
+`profiles leftovers` lists what is kept that no profile in this config has, and
+`--remove <STORAGE_NAME>` deletes one after asking. Another `--config` of yours
+may still use a listed one. `profiles remove` takes the sign-ins the profile lists,
+and any other of its own when the vault reads without a dialog; when it does not,
+the command says to look at `profiles leftovers`.
+
+`medrec refresh` finds a source's login by the profile's name. After a rename,
+bind the source again: `medrec --profile <FOLDER> refresh add --source <ID>
+--provider-profile <NEW NAME>`.
+
+### Upgrading
+
+Nothing to do for sign-ins: the profiles you have keep their names, sign-ins and
+settings. Scripts change where they relied on one of these:
+
+- `MYCHART_PROFILE` is not read. Pass `--profile`.
+- A command that uses no sign-in refuses `--profile` (exit 2). It ignored it.
+- `profiles add` and `profiles remove` print `profile-change/v1`.
+- `profiles add` of a configured profile is exit 2 (it was 0), and `profiles
+  remove` of one that is not is exit 2 (it was 4). A setup step that may run
+  twice checks `profiles list --json` first.
+- A keychain that is out of reach (the process outlived its login session, or
+  runs with another HOME) is exit 5 (it was 1), with `error.reason`
+  `keychain_unreachable`. A vault key that was not given is exit 1 as before, now
+  with `error.reason` `key_not_read`.
+- `auth login` asks the keychain before the window opens.
+- `records export` ends incomplete and `documents download --all` stops, both
+  with exit 5, when the token cannot be renewed partway for another reason than a
+  refusal (a server error, no connection). They skipped what was left and were
+  exit 0.
+- `mychart --version` adds the commit and the build time after the number. `mychart
+  -V` prints the number alone.
+- A sign-in that a newer mychart stored has no `error.reason` any more (it was
+  `credential_unreadable`): it is not damaged. The exit code stays 3.
+
+Going back to v0.7.1 works until a profile is added or renamed. After that v0.7.1
+refuses the config (exit 1, "was written by a newer version") and changes
+nothing. Before going back, remove each profile added since and rename each
+renamed one back, with this release. A profile removed for this is added and
+signed in again there.
 
 ## How sign-in works
 
@@ -165,13 +225,13 @@ confirmation needed (`profiles remove` without `--force`).
    `auth login` says to choose the longest (1 year on Epic's sandbox).
 
 Tokens and the key are one encrypted file per profile and patient under
-`~/.config/mychart/vault/` (`<profile>/<organization>/<patient>`), sealed
+`~/.config/mychart/vault/` (`<storage name>/<organization>/<patient>`), sealed
 with one key in the macOS Keychain (`piekstra.mychart`, account
 `vault-key`), so a newly built mychart asks macOS once, however many
 sign-ins it keeps. Nothing secret is written anywhere else. The vault and
 each profile's Chrome profile belong to your user on this computer, not
-to a config file: a second config naming the same profile is the same
-login. Sign-ins mychart 0.4 made (a Keychain item each) move in with
+to a config file: a second config that has a profile with the same storage
+name is the same login. Sign-ins mychart 0.4 made (a Keychain item each) move in with
 `mychart profiles
 migrate <NAME>`: no network, no new approval in MyChart.
 

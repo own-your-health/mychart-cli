@@ -62,6 +62,12 @@ pub struct State {
     pub omit_expires_in: bool,
     pub offer_registration: bool,
     pub refuse_jwt_bearer: bool,
+    /// Every token ends when a path starting so is read (`Binary/`), and the token
+    /// endpoint answers a 503 from then on.
+    pub tokens_end_at: Option<&'static str>,
+    pub token_endpoint_down: bool,
+    /// Requests to the token endpoint.
+    pub token_requests: usize,
     codes: HashMap<String, Pending>,
     tokens: HashMap<String, Issued>,
     /// dynamic client id → (patient, fhirUser, the registered JWK).
@@ -104,6 +110,16 @@ impl State {
     /// would; the registered clients stay.
     pub fn forget_tokens(&mut self) {
         self.tokens.clear();
+    }
+
+    /// Take `token` as one this organization issued for `patient`.
+    pub fn accept(&mut self, token: &str, patient: &str) {
+        let issued = Issued {
+            patient: patient.into(),
+            expires_at: i64::MAX,
+            initial: false,
+        };
+        self.tokens.insert(token.into(), issued);
     }
 
     fn next(&mut self, prefix: &str) -> String {
@@ -175,6 +191,9 @@ impl MockEpic {
             omit_expires_in: false,
             offer_registration: true,
             refuse_jwt_bearer: false,
+            tokens_end_at: None,
+            token_endpoint_down: false,
+            token_requests: 0,
             codes: HashMap::new(),
             tokens: HashMap::new(),
             clients: HashMap::new(),
@@ -572,6 +591,16 @@ fn token(
 ) {
     let get = |k: &str| p.get(k).cloned().unwrap_or_default();
     let mut st = state.lock().unwrap();
+    st.token_requests += 1;
+    if st.token_endpoint_down {
+        drop(st);
+        return respond(
+            stream,
+            503,
+            &[("Content-Type", "text/plain".into())],
+            "down",
+        );
+    }
     match get("grant_type").as_str() {
         "authorization_code" => {
             let Some(pending) = st.codes.remove(&get("code")) else {
@@ -745,7 +774,16 @@ fn fhir(
         .and_then(|h| h.strip_prefix("Bearer "))
         .unwrap_or_default()
         .to_string();
-    let st = state.lock().unwrap();
+    let rest = req.path.trim_start_matches("/api/FHIR/R4/");
+    let mut st = state.lock().unwrap();
+    if st
+        .tokens_end_at
+        .take_if(|at| rest.starts_with(*at))
+        .is_some()
+    {
+        st.forget_tokens();
+        st.token_endpoint_down = true;
+    }
     let Some(issued) = st.tokens.get(&bearer).filter(|t| t.expires_at > now()) else {
         drop(st);
         return fhir_resp(
@@ -755,8 +793,6 @@ fn fhir(
         );
     };
     let patient = issued.patient.clone();
-    let rest = req.path.trim_start_matches("/api/FHIR/R4/");
-    let mut st = st;
     *st.hits.entry(rest.to_string()).or_insert(0) += 1;
     let start = q.get("start").and_then(|s| s.parse().ok());
     if let Some(f) = st

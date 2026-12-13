@@ -205,16 +205,16 @@ login`.
 
 Each sign-in is one `SmartSession` (pk-med-smart, `format` 1) in the CLI's
 vault (`pk_cli_auth::vault`): an encrypted file under
-`~/.config/mychart/vault/`, entry `<profile>/<organization>/<patient>`
+`~/.config/mychart/vault/`, entry `<storage name>/<organization>/<patient>`
 (`pk_med_smart::ProfileSessions`' name), sealed with one Keychain key
 (`piekstra.mychart`, account `vault-key`), so a newly built mychart asks
 macOS once rather than once per sign-in. A profile is one MyChart account
 at one organization; every command that uses a sign-in names it
-(`--profile`, or `MYCHART_PROFILE`), with no default, and its contexts are
+(`--profile`), with no default, and its contexts are
 its settings in the config (`config show` prints each profile's name and
 how many patients it holds, not the patients). The vault and the browser
 profiles belong to this computer's user, not to a config file: a second
-config (`--config`, `MYCHART_CONFIG`) naming the same profile is the same
+config (`--config`, `MYCHART_CONFIG`) that has the same storage name is the same
 login, and mychart says so when a config is not beside the vault.
 mychart 0.4 and earlier kept a Keychain item per sign-in, account
 `smart/<organization>/<patient>`, listed in `contexts.json`. `mychart
@@ -481,6 +481,8 @@ range requests, so a failed download starts over.
   | Answer | Exit or skip |
   |---|---|
   | 401, or an issue `login`, `unknown` or `expired`, after one renewal | stop, exit 3 |
+  | the token cannot be renewed partway (the token endpoint answers a 5xx or nothing) | stop after that one renewal, exit 5; a refused grant stops with exit 3 |
+  | the sign-in was removed meanwhile (`auth logout`, `profiles remove`, `auth reset`) | stop at the next request, exit 3 |
   | 403, or an issue `forbidden`, `suppressed` or `security` | `forbidden` skip |
   | a 2xx search with a `suppressed` warning | its results kept, and one `forbidden` skip per export for each thing left out |
   | 404, 410, or an issue `not-found` or `deleted` | `not_found` skip |

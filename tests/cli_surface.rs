@@ -36,22 +36,32 @@ fn mychart(home: &std::path::Path) -> Command {
     )
     .env("XDG_CONFIG_HOME", home.join("config"))
     .env("XDG_CACHE_HOME", home.join("cache"))
+    // A config write takes its lock under HOME.
+    .env("HOME", home.join("home"))
     .env("MYCHART_BROWSER", "/usr/bin/false")
     .env_remove("MYCHART_CONFIG")
-    .env_remove("MYCHART_PROFILE")
     .env_remove("NO_COLOR");
     cmd
 }
 
-/// [`mychart`] as the profile `acct1`, which it adds first.
+/// [`mychart`] as the profile `acct1`, which it adds the first time.
 fn as_acct1(home: &std::path::Path) -> Command {
-    mychart(home)
-        .args(["profiles", "add", "acct1"])
-        .assert()
-        .success();
+    with_acct1(home);
     let mut cmd = mychart(home);
-    cmd.env("MYCHART_PROFILE", "acct1");
+    cmd.args(["--profile", "acct1"]);
     cmd
+}
+
+/// [`mychart`] with the profile `acct1` configured and not named.
+fn with_acct1(home: &std::path::Path) -> Command {
+    let config = std::fs::read_to_string(home.join("config/mychart/config.json"));
+    if !config.unwrap_or_default().contains("acct1") {
+        mychart(home)
+            .args(["profiles", "add", "acct1"])
+            .assert()
+            .success();
+    }
+    mychart(home)
 }
 
 fn json_of(out: &[u8]) -> Value {
@@ -91,10 +101,14 @@ fn every_command_renders_help() {
         vec!["config", "set", "--help"],
         vec!["config", "unset", "--help"],
         vec!["auth", "probe", "--help"],
+        vec!["auth", "key", "--help"],
+        vec!["auth", "reset", "--help"],
         vec!["profiles", "--help"],
         vec!["profiles", "list", "--help"],
         vec!["profiles", "add", "--help"],
         vec!["profiles", "remove", "--help"],
+        vec!["profiles", "rename", "--help"],
+        vec!["profiles", "leftovers", "--help"],
         vec!["profiles", "migrate", "--help"],
         vec!["self-update", "--help"],
         vec!["completions", "--help"],
@@ -412,7 +426,12 @@ fn bad_arguments_are_refused_before_anything_else() {
         (vec!["orgs", "list", "--limit", "0"], 2),
         (vec!["nonsense"], 2),
     ] {
-        as_acct1(&home).args(&args).assert().code(code);
+        // `--profile` only where the command takes it: elsewhere it is exit 2 itself.
+        let mut cmd = match args[..2.min(args.len())] {
+            ["auth", "login"] | ["records" | "documents" | "api", ..] => as_acct1(&home),
+            _ => with_acct1(&home),
+        };
+        cmd.args(&args).assert().code(code);
     }
     let out = as_acct1(&home)
         .args(["auth", "login", "--org", "sandbox", "--json"])
@@ -432,7 +451,7 @@ fn bad_arguments_are_refused_before_anything_else() {
 #[test]
 fn config_round_trips() {
     let home = tmp();
-    as_acct1(&home)
+    with_acct1(&home)
         .args([
             "config",
             "set",
@@ -441,13 +460,13 @@ fn config_round_trips() {
         ])
         .assert()
         .success();
-    as_acct1(&home)
+    with_acct1(&home)
         .args(["config", "set", "redirect_port", "8123"])
         .assert()
         .success();
     // The published page forwards to 7468 only: with another port it is
     // refused, and the file keeps what it had.
-    let refused = as_acct1(&home)
+    let refused = with_acct1(&home)
         .args(["config", "set", "redirect_uri", PUBLISHED])
         .assert()
         .code(2)
@@ -455,7 +474,7 @@ fn config_round_trips() {
         .stderr
         .clone();
     assert!(String::from_utf8_lossy(&refused).contains("8123"));
-    as_acct1(&home)
+    with_acct1(&home)
         .args([
             "config",
             "set",
@@ -464,7 +483,7 @@ fn config_round_trips() {
         ])
         .assert()
         .success();
-    let out = as_acct1(&home)
+    let out = with_acct1(&home)
         .args(["config", "show", "--json"])
         .assert()
         .success()
@@ -475,24 +494,24 @@ fn config_round_trips() {
     assert_eq!(v["client_id"], "00000000-0000-0000-0000-000000000001");
     assert_eq!(v["redirect_port"], 8123);
     assert_eq!(v["redirect_uri"], "https://pages.example.org/callback");
-    as_acct1(&home)
+    with_acct1(&home)
         .args(["config", "unset", "redirect_uri"])
         .assert()
         .success();
     // In the other order: the page at 7468, then another port.
-    as_acct1(&home)
+    with_acct1(&home)
         .args(["config", "unset", "redirect_port"])
         .assert()
         .success();
-    as_acct1(&home)
+    with_acct1(&home)
         .args(["config", "set", "redirect_uri", PUBLISHED])
         .assert()
         .success();
-    as_acct1(&home)
+    with_acct1(&home)
         .args(["config", "set", "redirect_port", "8123"])
         .assert()
         .code(2);
-    let out = as_acct1(&home)
+    let out = with_acct1(&home)
         .args(["config", "show", "--json"])
         .assert()
         .success()
@@ -502,15 +521,15 @@ fn config_round_trips() {
     let v = json_of(&out);
     assert_eq!(v["redirect_uri"], PUBLISHED);
     assert!(v.get("redirect_port").is_none(), "{v}");
-    as_acct1(&home)
+    with_acct1(&home)
         .args(["config", "unset", "redirect_uri"])
         .assert()
         .success();
-    as_acct1(&home)
+    with_acct1(&home)
         .args(["config", "unset", "redirect_port"])
         .assert()
         .success();
-    let out = as_acct1(&home)
+    let out = with_acct1(&home)
         .args(["config", "path", "--json"])
         .assert()
         .success()
@@ -537,7 +556,7 @@ fn config_round_trips() {
         ),
         (&Value::Bool(true), &Value::Bool(true), &Value::Bool(true))
     );
-    let out = as_acct1(&home)
+    let out = with_acct1(&home)
         .args(["config", "show", "--json"])
         .assert()
         .success()
@@ -646,7 +665,7 @@ fn no_color_is_accepted() {
         .success();
 }
 
-/// A command that uses a sign-in needs `--profile` (or MYCHART_PROFILE):
+/// A command that uses a sign-in needs `--profile`:
 /// without one it is exit 2, naming the remedy or the configured profiles,
 /// before the Keychain or the network.
 #[test]
@@ -676,7 +695,7 @@ fn a_login_command_needs_its_profile() {
             .args(&args)
             .assert()
             .code(2)
-            .stderr(predicate::str::contains("configured: acct1"));
+            .stderr(predicate::str::contains("profiles: acct1"));
         mychart(&home)
             .args(&args)
             .args(["--profile", "acct9"])
@@ -743,18 +762,12 @@ fn profiles_round_trip() {
         .args(["profiles", "remove", "acct1"])
         .assert()
         .code(6);
+    // Tests of what a removal deletes are in e2e.rs: here the keychain is out of
+    // reach, as HOME is a scratch folder.
     mychart(&home)
-        .args(["profiles", "remove", "acct1", "--force"])
+        .args(["profiles", "remove", "acct9", "--force"])
         .assert()
-        .success();
-    assert_eq!(
-        list(&home)["profiles"],
-        serde_json::json!([{"name": "adult2-org"}])
-    );
-    mychart(&home)
-        .args(["profiles", "remove", "acct1", "--force"])
-        .assert()
-        .code(4);
+        .code(2);
     // Nothing from 0.4 to move: exit 0, and the profile is there.
     let v = json_of(
         &mychart(&home)
@@ -770,7 +783,7 @@ fn profiles_round_trip() {
         (v["moved"].as_u64(), v["contexts"].as_u64()),
         (Some(0), Some(0))
     );
-    assert_eq!(list(&home)["profiles"].as_array().unwrap().len(), 2);
+    assert_eq!(list(&home)["profiles"].as_array().unwrap().len(), 3);
 }
 
 /// The config holds each profile's patient contexts, so every write leaves

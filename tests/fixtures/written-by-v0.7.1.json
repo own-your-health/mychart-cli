@@ -1,0 +1,51 @@
+{
+  "config": {
+    "client_id": "00000000-0000-0000-0000-0000000c11e7",
+    "profiles": {
+      "adult1": {
+        "contexts": [
+          {
+            "id": "eSelf0000000000000000001",
+            "organization": "9000-1",
+            "organization_name": "Mock Example Health",
+            "fhir_base": "http://127.0.0.1:9481/api/FHIR/R4",
+            "label": "adult1",
+            "relationship": "self",
+            "fhir_user": "Patient/eSelf0000000000000000001",
+            "signed_in_at": "2026-01-02T03:04:05Z"
+          },
+          {
+            "id": "eChild000000000000000002",
+            "organization": "9000-1",
+            "organization_name": "Mock Example Health",
+            "fhir_base": "http://127.0.0.1:9481/api/FHIR/R4",
+            "label": "child1",
+            "relationship": "proxy",
+            "fhir_user": "Patient/eSelf0000000000000000001",
+            "signed_in_at": "2026-01-02T03:04:05Z"
+          }
+        ]
+      },
+      "adult2": {
+        "contexts": [
+          {
+            "id": "eSelf0000000000000000001",
+            "organization": "9000-1",
+            "organization_name": "Mock Example Health",
+            "fhir_base": "http://127.0.0.1:9481/api/FHIR/R4",
+            "label": "adult2",
+            "relationship": "self",
+            "fhir_user": "Patient/eSelf0000000000000000001",
+            "signed_in_at": "2026-01-02T03:04:05Z"
+          }
+        ]
+      }
+    }
+  },
+  "vault": {
+    "04eac2b9dde5370d95d91bc9440ba5d1c8689f01b9d9ca09475a482935f7ff26.pkv": "UEtWMf9hxw/h1ScYo18kaN2P9le0J3N2B12MZBYL5aA65L4V2GWGw7bgIJYrAGzb0+pkeDmpiDQQRaAMliYLxnaLph5Dh9BvVDrXK8mUdibzCSYcNTZlyCeyYtjrnfaF/R17Mh8VDnTa6XwBuyd1+/aqfDCnwdMQW040gYrq0YDFRHxyKTZKQzw5PuQaxFedy9LQ+XmxyerYNABxp4n0vQwjv4XwwGs2OZ1kI5NkRzbTch2a0pGAnxoYjBRGJ4+caZgVfbFplb+zt2phFG4u/mEDv+xvboqPwdwIIsXm30t7gEKf78SKdp4drO8tHU7YtSlmPf5kBZfxDkWh/N/2pg8pZMiBICm1uotB0nnw5q1dJL+EIQVL7OWGKx7xR/OdH3acDZF91AAgUfivqCreQddQJ1r6fiu2I50auNXrl7VQYAwGZD5RGOztnu36DDm4ODCXY068Cx3d4uBRMh0aqXIy2K/9aTYaS74zxQ/QSKyPfFBrHutwVbgAfmBi8ZlKQruumCB3W7+SBrvj0Q3L3DT0CSdsS/8khps6vg+s7GnnRK7/RirdQescxqtR6kvmnxwhEC9oePEyffqHxvIhnl0tCjqqiHaQOVgueIHy8lE+ZrFNpPXVVT9To+zIIl8jtJHj7SVKI5DYf0fxO4yGl8QjsPmTW5t0WmhXS+UDz4wqjouNpMoOxbXR/GE/w/WszOLt3ZEVoRjGxSywVsS7pIAvV7mPRtNM3s5a/2/hQ8Pll+QepXzbZ3OmoF7cjUpncHuBLBSrQWj8UNOmkaJsHBztKA==",
+    "24d9518201295cf64e853f47e7ddd640da846cab943d5abdbd9047a1e51a0b5b.pkv": "UEtWMY5GY5ds3vVXmOgkJw+NI9Kbfgna8hE9zvp9LgEYM3h6IQzLffp00tZLteVDLIG240MxFb9QnXz1M3YcmQ3su/JaxnAnhtAflMApt5e3qnOTe21f+yCqkn4kp4ncUal9ocm4+szgl6s1gvSC4opbshqx/wrX+TS4edm0OqJnwFOedPVE6biXD/Mru/afU1LU2kiFIqO71hta2bk+PZ3zwuLU3A3qDwHBkdGQ0xvfEhkxv2ea465AfdHFP9bdGr60G/WmSUZjjnbQC3F1HC0yvFqsqGMlc6k64DO67aW0NTdDWw1ps4nsAVnWyCNn2nnGm40F7rIk1fl+WdlK3I46g9S/baAFaEBmhzGsNObCWC1ZV3AUL6QKs1BB0xAw8qIguvf4cFhWAPUX+l8nWbViPth2R42nJpNTMs+v692je1b6au8q2xRmGv2j6Hgv/I+Ho75Jxl+A0foOAvjzjSg3/qgZJaFxs9Cjz0UjEUW7R0fd11emoYqjrSKgTKmqcyakkGOcz1dQe/dxHIhKs59JKbgZofhSPNo1TVCPi68rKB+gYMqe0r9aaRFIiPTD0GomjLIPxG4VdjM0Tv6pg3L77lOk7MVftIs8DWExlLyQyElUxUJsOLiUKfO+k2RVd2ca0UNE1MUFTBDyRIXu4MmTr1QkaD4E48eFb1PtD3FB4Jo7olt7VXLI3rLfsYxrcNK3UtEkHj4ukASkTOESLcpU5xOZ7I4c6a8Gz+GwZ4ipPN8vANPeHm6NjyszwrnxgrR7cWX4L8m10KGn0hlldIIE5g==",
+    "2c906ea637aece1b7c2a03614962950aa984c9bef3777df191d10fecc3686acf.pkv": "UEtWMaWWdMiYXvyerJ4OGCUycCoI9eMpQDsISN2BURN43Y3bSu+VO5zErwURae3S2pgSeGP5uUpmnBhUxmXV1L2ydkwAzTjutSj0N0Al2L5kLJeeQ8MZBjFo2D/JB7NzKPuiBOdXJhLiEx8gkrEeq42+EA0HBMrJb/gtOH99paQ4YrZALAgBIgdt+X50dzV19tNJpm0f4V+TcImt56tMyz46OX7ptHOkakszg67cATJSrxHRNABXunShj8VsWYGUSckflSVJPTqeeTRy7aLCk6HKYn0cjMtSpGKaHihHu8kl2QlbthgaRkhP9TXUFwmTqCF7iS72YmrYlTSvi2W9wTqfHSTMs8hpOPOOOngE9caoJL/4DUZU7sI06N59Wrca1mP0tCSHzx4/15oDMfMwPLh2B+95lhSbW6QZxW73otWLs3tOVSvvoAA/Glzg37zqblmDbDJAXXz5HhFEshM3jXK6EjMt8bMFHYva7JoVdjmECVI5acTMYaO0OrKnE7Lum4/jwXkDqiEXMP9OsKBeqWV+0GEleeJCKxnerNPathyCsn4mxw2IVZrc/k319kSwUOJGoHl+d5eb3CwYC5JQBMU79YEt9UNU9zRXdDnJWzCFk7T0MqAr1rLHTnZvklQP+iW8qZXuo/jzV63nbxo1LOxzqZy0wGga0xbuWkGqDaPznp/t3AX4sC39bGIjJdAwTJnaBMeJIA/1ZDXeB0dxr4l079z0jgI1q/FnbE5hKrutKxQWGBFjBQDao4vCWonlBg5dIpUYSJIINnbWrUFgUq1sUQ=="
+  },
+  "vault_key": "{\"format\":1,\"key\":\"abababababababababababababababababababababababababababababababab\"}"
+}

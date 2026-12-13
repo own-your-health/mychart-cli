@@ -10,6 +10,12 @@ on this repository. Please do not open a public issue.
   XChaCha20-Poly1305, file names hashed), sealed with one key in the OS
   keychain (service `piekstra.mychart`, account `vault-key`). They are
   never printed, logged, written anywhere else, or passed in argv.
+- A keychain dialog that is denied, or a keychain out of reach, stops `auth login`
+  before its window opens, with nothing changed. `auth logout` and `profiles
+  remove` delete by name and need no key. `auth reset` removes every sign-in and
+  the vault's key, for every `--config`, and the Keychain items of mychart 0.4
+  that the config's `contexts.json` still lists, unread. A command that is still
+  running with a sign-in that was removed stops at its next request. No organization is told of a removal.
 - **Profiles** keep logins apart: every command that uses a sign-in names
   its profile, with no default, and each profile signs in in its own
   Chrome profile, so one MyChart account's cookies never sign in another.
@@ -56,7 +62,9 @@ on this repository. Please do not open a public issue.
   `records.incomplete.ndjson` and leaves the last complete export whole, and
   a symbolic link at `records.ndjson` is refused (exit 2).
 - **Renewals** are serialized across processes by a refresh lock under
-  `~/.config/mychart/`, so two processes never renew one sign-in at once.
+  `~/.config/mychart/`, so two processes never renew one sign-in at once. Every write and
+  removal of a sign-in holds it too, and one for a profile that was removed
+  meanwhile stores nothing.
 - **Records** go to stdout (`--ndjson`), which `medrec import --from
   mychart` runs and reads into its encrypted records folder, or, for Epic's
   sandbox and local test servers only, to a `0600` file. Saved documents are
