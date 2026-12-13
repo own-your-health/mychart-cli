@@ -142,9 +142,9 @@ so one login's command never runs as another's. The other commands refuse it.
 | Exit code | When |
 | --- | --- |
 | 0 | ok |
-| 1 | other errors. From the keychain: the vault's key is lost (`mychart auth reset`), or it was not given: its dialog was denied, or the keychain is locked with nobody to ask (`error.reason` is `key_not_read`; nothing is lost, so run the command again and allow it). While the dialog is open the command waits |
+| 1 | other errors. From the keychain, for every command but `auth key`: the vault's key is lost (`mychart auth reset`), or it was not given: its dialog was denied, or the keychain is locked with nobody to ask (`error.reason` is `key_not_read`; nothing is lost, so run the command again and allow it). While the dialog is open the command waits |
 | 2 | usage |
-| 3 | no sign-in is stored, the organization ended it, or what is stored does not read. `error.remedy` has the command |
+| 3 | no sign-in is stored, the organization ended it, or what is stored does not read. `error.remedy` has the command. Also `auth key` when it was not given the vault's key: a denied dialog, `--no-dialog` when one is needed, or `--wait` ran out (`error.reason` is `key_not_read`; nothing is lost) |
 | 4 | not found |
 | 5 | the organization or the network failed; the keychain is out of reach (`error.reason` is `keychain_unreachable`: the process outlived its login session, or runs with another HOME); or another mychart held the lock on the stored sign-ins for too long. After that last one `auth logout` has deleted the sign-ins: run it again to finish |
 | 6 | a command that asks first (`auth reset`, `profiles remove`, `profiles leftovers --remove`) without a terminal to ask on and without `--force` |
