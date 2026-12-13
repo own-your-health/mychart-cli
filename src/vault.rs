@@ -151,6 +151,10 @@ impl SessionStore for Sessions {
     fn may_save(&self) -> Result<(), CliError> {
         self.shared().may_save()
     }
+
+    fn may_be_stored(&self, account: &str) -> Result<bool, CliError> {
+        self.shared().may_be_stored(account)
+    }
 }
 
 #[cfg(test)]

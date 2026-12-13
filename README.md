@@ -121,7 +121,8 @@ Release assets: `mychart-<target>.tar.gz` and `.sha256` for
 | `orgs refresh\|list\|search` | Epic's directory of organizations (`org-list/v1`), downloaded at most weekly into `~/.cache/mychart` |
 | `profiles list\|add\|rename\|remove\|leftovers\|migrate` | The logins this install signs in as, one per MyChart account at an organization, and what is kept that no profile has (`profile-list/v1`, `profile-change/v1`, `profile-leftovers/v1`, `profile-leftover-removed/v1`); `migrate [--org <ORG>] [--patient <WHO>]` moves one login's sign-ins from mychart 0.4 into one, for good |
 | `auth login --org <ORG> [--label <WHO>]` | Standalone patient launch in the profile's Chrome window (PKCE), then Epic's dynamic client registration so access lasts for the period chosen in MyChart |
-| `auth status` / `auth logout [--forget]` / `auth reset` | Each of the profile's sign-ins and its state (`auth-status/v1`), and whether this install has its client ids (`clients`); remove one or all, and with `--forget` the settings other than profiles; `reset` removes every sign-in and the vault's key, for every `--config`, and asks first (`auth-reset/v1`) |
+| `auth status` / `auth logout [--forget]` / `auth reset` | Each of the profile's sign-ins and its state (`auth-status/v1`), and whether this install has its client ids (`clients`); remove one or all, and with `--forget` the settings other than profiles; `reset` removes every sign-in and the vault's key, for every `--config`, with what mychart 0.4 kept and this config lists, and asks first (`auth-reset/v1`) |
+| `auth key [--no-dialog] [--wait <SECONDS>]` | Asks the keychain for the vault's key and says what it did (`auth-key/v1`). Run it first after an install, at the screen |
 | `auth probe --org <ORG>` | Whether the organization knows this app's client id and redirect, without signing in (`auth-probe/v1`) |
 | `patients list [--status]` | The patients signed in, each with `self` or `proxy` (`patient-list/v1`) |
 | `records export --patient <ID> [--since D] --ndjson` | Every resource the organization serves, documents included, as `records-stream/v1` |
@@ -188,6 +189,8 @@ settings. Scripts change where they relied on one of these:
   with exit 5, when the token cannot be renewed partway for another reason than a
   refusal (a server error, no connection). They skipped what was left and were
   exit 0.
+- `mychart --version` adds the commit and the build time after the number. `mychart
+  -V` prints the number alone.
 - A sign-in that a newer mychart stored has no `error.reason` any more (it was
   `credential_unreadable`): it is not damaged. The exit code stays 3.
 

@@ -101,6 +101,7 @@ fn every_command_renders_help() {
         vec!["config", "set", "--help"],
         vec!["config", "unset", "--help"],
         vec!["auth", "probe", "--help"],
+        vec!["auth", "key", "--help"],
         vec!["auth", "reset", "--help"],
         vec!["profiles", "--help"],
         vec!["profiles", "list", "--help"],

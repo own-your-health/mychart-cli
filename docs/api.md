@@ -481,6 +481,8 @@ range requests, so a failed download starts over.
   | Answer | Exit or skip |
   |---|---|
   | 401, or an issue `login`, `unknown` or `expired`, after one renewal | stop, exit 3 |
+  | the token cannot be renewed partway (the token endpoint answers a 5xx or nothing) | stop after that one renewal, exit 5; a refused grant stops with exit 3 |
+  | the sign-in was removed meanwhile (`auth logout`, `profiles remove`, `auth reset`) | stop at the next request, exit 3 |
   | 403, or an issue `forbidden`, `suppressed` or `security` | `forbidden` skip |
   | a 2xx search with a `suppressed` warning | its results kept, and one `forbidden` skip per export for each thing left out |
   | 404, 410, or an issue `not-found` or `deleted` | `not_found` skip |

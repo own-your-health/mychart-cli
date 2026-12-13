@@ -15,6 +15,7 @@ fn commands() -> Commands {
             ("auth status", &[], Login),
             ("auth logout", &[], Login),
             ("auth probe", &["--org", "sandbox"], Nothing),
+            ("auth key", &[], Nothing),
             ("auth reset", &[], Nothing),
             ("patients list", &[], Login),
             ("records export", &["--ndjson"], Records),

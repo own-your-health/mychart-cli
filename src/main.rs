@@ -75,7 +75,8 @@ fn run(cli: &Cli) -> Result<(), CliError> {
                     pk_med_records::LOGIN_PROFILES,
                 ],
             )
-            .with_profiles(PROFILES);
+            .with_profiles(PROFILES)
+            .with_build(pk_cli_core::build_info!());
             // Whether this install has its client ids. A config that does
             // not read has none to sign in with: `info` still answers, and
             // says why on stderr.

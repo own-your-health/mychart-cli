@@ -13,7 +13,9 @@ on this repository. Please do not open a public issue.
 - A keychain dialog that is denied, or a keychain out of reach, stops `auth login`
   before its window opens, with nothing changed. `auth logout` and `profiles
   remove` delete by name and need no key. `auth reset` removes every sign-in and
-  the vault's key, for every `--config`. No organization is told of a removal.
+  the vault's key, for every `--config`, and the Keychain items of mychart 0.4
+  that the config's `contexts.json` still lists, unread. A command that is still
+  running with a sign-in that was removed stops at its next request. No organization is told of a removal.
 - **Profiles** keep logins apart: every command that uses a sign-in names
   its profile, with no default, and each profile signs in in its own
   Chrome profile, so one MyChart account's cookies never sign in another.

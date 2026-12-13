@@ -21,7 +21,7 @@ use serde_json::{json, Value};
 use super::{Ctx, BIN};
 use crate::cli::ProfilesCmd;
 use crate::config::Config;
-use crate::session::{Context, Index, ProfileSettings};
+use crate::session::{Context, ProfileSettings};
 use crate::vault::{count, lost_key, sweep};
 
 pub fn run(ctx: &Ctx, cmd: &ProfilesCmd) -> Result<(), CliError> {
@@ -304,7 +304,7 @@ fn migrate(ctx: &Ctx, name: &str, org: Option<&str>, patients: &[String]) -> Res
     }
     let left = index.load()?.len();
     if left == 0 {
-        remove_index(&index)?;
+        index.delete()?;
     }
     output::emit(
         ctx.json(),
@@ -338,18 +338,6 @@ fn migrate(ctx: &Ctx, name: &str, org: Option<&str>, patients: &[String]) -> Res
         },
     );
     Ok(())
-}
-
-/// The last row left it: the file goes.
-fn remove_index(index: &Index) -> Result<(), CliError> {
-    match std::fs::remove_file(index.path()) {
-        Ok(()) => Ok(()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(()),
-        Err(e) => Err(CliError::Other(format!(
-            "removing {}: {e}",
-            index.path().display()
-        ))),
-    }
 }
 
 /// Each login among `rows`, described: its organization and the patients

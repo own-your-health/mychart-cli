@@ -16,9 +16,9 @@ the `pk-cli-*` crates from [cli-common](https://github.com/piekstra/cli-common).
 | `src/epic.rs` | Epic's `VendorQuirks` (`Epic-Client-ID` on discovery, `/metadata` first, no scope on the JWT-bearer grant), `fhirUser` and the self/proxy relationship, the address a sign-in opens at Kaiser Permanente (the Start page in lowercase while Kaiser fails it) |
 | `src/registration.rs` | what Epic's developer portal needs, as pk-med-smart's `Registration` (`mychart registration`, `registration/v2`: the fields, the redirect URIs for the configured port, the 165 APIs as a selection kept equal to docs/registration.md's list by a test, the store command); one Epic app, so the sandbox's registration is production's with its own name and store command (`Which`); the `no_client` error for each, and their `ClientStatus` rows (`clients`) for `info` and `auth status` |
 | `src/browser.rs` | the default browser, when the profile's Chrome window cannot open (`MYCHART_BROWSER` overrides the system's) |
-| `src/session.rs` | a profile's contexts (`ProfileSettings`, in the config), 0.4's index (`contexts.json`, read only by `profiles migrate`), `pick`, and `Live`: a context's token for a run, renewed by pk-med-smart's `Renewer` under the refresh lock, with 0.1's rule that a 401 to a just-renewed token ends the sign-in |
+| `src/session.rs` | a profile's contexts (`ProfileSettings`, in the config), 0.4's index (`contexts.json`, for `profiles migrate` and `auth reset`), `pick`, and `Live`: a context's token for a run, renewed by pk-med-smart's `Renewer` under the refresh lock, with 0.1's rule that a 401 to a just-renewed token ends the sign-in |
 | `src/vault.rs` | `Sessions`, one profile's `SessionStore` over pk-med-smart's `ProfileSessions`, with mychart's remedies; what is left in the vault for a profile that goes (`sweep`) |
-| `src/fsutil.rs` | owner-only files written whole (`write_private`, over `pk_cli_drive::private_file`) |
+| `src/fsutil.rs` | owner-only files written whole (`write_private`, over `pk_cli_core::private_file`) |
 | `src/fhir.rs` | `Fhir` over `pk_med_fhir::FhirClient` with `Live` as its token source; a request's error to stop or skip (`Failure`) |
 | `src/export.rs` | Epic's search plan, the export order, and the types `--since` leaves unbounded |
 | `tests/support/mock_epic.rs` | a mock Epic organization on 127.0.0.1 (also `make mock`) |
@@ -124,12 +124,15 @@ Medical records are the most sensitive data a household has.
   give the key and from a newer mychart's session. Only the first may be replaced
   or called gone. `auth login` asks for the vault's key before a window opens.
   `auth logout`, `profiles remove` and `auth reset` need no key.
+- A run ends at its first failed renewal, and at its next request once its sign-in
+  was removed: `FhirClient` keeps the first error of its token source, and
+  `Fhir::failure` asks `skippable` before it calls an error a skip.
 - Renewals run under `pk_cli_auth::refresh_lock::RefreshLock`, so an MCP
   server and a terminal never renew one sign-in at once.
 - Tests and `make verify` never read the real Keychain:
   `MYCHART_KEYCHAIN_SERVICE` names an empty service for the surface tests and
-  `smoke`, and moves the vault's files to `vault.<service>/` beside the
-  config; the in-process tests use a vault over `MemoryKeys`, and a stand-in
+  `smoke`, and moves the vault's files to `vault/<service>/` and the refresh
+  lock to `token-refresh.lock`, both beside the config; the in-process tests use a vault over `MemoryKeys`, and a stand-in
   window that never runs Chrome.
 - If a `mychart` call hangs, it waits on a Keychain approval. Stop calling it
   and tell the owner; a retry only raises another dialog.

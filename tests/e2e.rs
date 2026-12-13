@@ -1866,6 +1866,193 @@ fn profiles_migrate_moves_the_sign_ins_mychart_0_4_kept() {
     export_result(&ctx, SELF_PATIENT).unwrap();
 }
 
+/// Every file the vault, the config and 0.4's index are in, as bytes.
+fn everything(dir: &Path) -> Vec<(std::path::PathBuf, Vec<u8>)> {
+    let mut all = files(dir);
+    for f in ["config.json", "contexts.json"].map(|f| dir.join(f)) {
+        all.push((f.clone(), std::fs::read(f).unwrap()));
+    }
+    all
+}
+
+/// A `profiles migrate` that stopped after the sign-in went into the profile's
+/// vault entry and its old item was deleted: the entry is the only copy, and no
+/// profile lists it. Neither the removal of that profile nor a move of the same row
+/// into another one touches anything, and the same command again finishes.
+#[test]
+fn a_move_that_stopped_partway_is_finished_before_anything_else() {
+    let mock = MockEpic::start();
+    let dir = tempfile::tempdir().unwrap();
+    let mut ctx = ctx(dir.path(), &mock, |_| {});
+    let legacy = Arc::new(MemoryKeys::new());
+    ctx.legacy = legacy.clone();
+    ctx.browser_profiles.forget = Box::new(|_: &StorageName| panic!("a browser profile"));
+    login(&ctx, "adult1");
+    let c = contexts(&ctx).remove(0);
+    ctx.update(|cfg| {
+        cfg.profiles.add(ProfileName::parse("acct2")?);
+        Ok(())
+    })
+    .unwrap();
+    ctx.update_settings(&acct1(&ctx), |s| s.remove(&c.organization, &c.id))
+        .unwrap();
+    let index = session::Index::beside(&ctx.store.path().unwrap());
+    index.save(std::slice::from_ref(&c)).unwrap();
+    assert!(legacy.get(&c.account()).unwrap().is_none());
+    let before = everything(dir.path());
+    assert_eq!(before.len(), 3);
+
+    let migrate = |name: &str| {
+        commands::profiles::run(
+            &ctx,
+            &mychart::cli::ProfilesCmd::Migrate {
+                name: name.into(),
+                org: Some(ORG_ID.into()),
+                patient: vec![c.id.clone()],
+            },
+        )
+    };
+    let remove = mychart::cli::ProfilesCmd::Shared(ProfilesWithoutAdopt::Remove {
+        name: p().to_string(),
+        force: true,
+    });
+    for (what, e) in [
+        (
+            "remove",
+            commands::profiles::run(&ctx, &remove).unwrap_err(),
+        ),
+        ("migrate", migrate("acct2").unwrap_err()),
+    ] {
+        assert_eq!(e.exit_code(), 2, "{what}: {e}");
+        assert_eq!(
+            e.remedy(),
+            Some(
+                format!(
+                    "finish it with `mychart profiles migrate acct1 --org {ORG_ID} --patient {}`",
+                    c.id
+                )
+                .as_str()
+            ),
+            "{what}"
+        );
+        assert!(everything(dir.path()) == before, "{what} changed something");
+    }
+
+    migrate("acct1").unwrap();
+    assert_eq!(contexts(&ctx), std::slice::from_ref(&c));
+    assert!(!index.path().exists());
+    export_result(&ctx, SELF_PATIENT).unwrap();
+}
+
+/// `auth logout` in another terminal while an export runs: the export stops at its
+/// next request, though its token is in date, and reads no keychain item to see it.
+#[test]
+fn a_logout_during_an_export_ends_it() {
+    /// Signs out once the stream has the patient.
+    struct SignsOut<'a> {
+        ctx: &'a Ctx,
+        keys: Arc<MemoryKeys>,
+        reads: Option<usize>,
+    }
+    impl std::io::Write for SignsOut<'_> {
+        fn write(&mut self, b: &[u8]) -> std::io::Result<usize> {
+            let patient = String::from_utf8_lossy(b).contains(r#""resourceType":"Patient""#);
+            if self.reads.is_none() && patient {
+                commands::auth::run(self.ctx, &logout()).unwrap();
+                self.reads = Some(self.keys.reads());
+            }
+            Ok(b.len())
+        }
+        fn flush(&mut self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+    fn logout() -> AuthCmd {
+        AuthCmd::Logout(LogoutArgs {
+            org: None,
+            patient: None,
+            forget: false,
+        })
+    }
+    let mock = MockEpic::start();
+    let dir = tempfile::tempdir().unwrap();
+    let mut ctx = ctx(dir.path(), &mock, |_| {});
+    let keys = Arc::new(MemoryKeys::new());
+    ctx.vault = Arc::new(Vault::new(keys.clone(), dir.path().join("vault")));
+    login(&ctx, "adult1");
+    let c = contexts(&ctx).remove(0);
+    let t = commands::transport().unwrap();
+    let live = live(&ctx, &c).unwrap();
+    let fhir = mychart::fhir::Fhir::new(&t, &live).unwrap();
+    let mut out = SignsOut {
+        ctx: &ctx,
+        keys: keys.clone(),
+        reads: None,
+    };
+    let mut w =
+        pk_med_records::RecordsWriter::start(&mut out, &commands::records::header(&c, None))
+            .unwrap();
+    let hits = mock.get(|st| st.hits.values().sum::<usize>());
+    let e = mychart::export::run(&fhir, &mut w, &c.id, None, &|_| {}).unwrap_err();
+    assert_eq!((e.exit_code(), e.reason()), (3, Some(Reason::NoCredential)));
+    drop(w);
+    assert_eq!(out.reads, Some(keys.reads()));
+    assert_eq!(
+        mock.get(|st| st.hits.values().sum::<usize>()),
+        hits + 1,
+        "only the Patient"
+    );
+}
+
+/// `auth reset` takes the sign-ins mychart 0.4 kept too, unread, and says how many.
+/// A keychain that does not delete one leaves its row, for the next run.
+#[test]
+fn a_reset_takes_what_mychart_0_4_kept() {
+    let mock = MockEpic::start();
+    let dir = tempfile::tempdir().unwrap();
+    let mut ctx = ctx(dir.path(), &mock, |_| {});
+    let legacy = Arc::new(MemoryKeys::new());
+    ctx.legacy = legacy.clone();
+    login(&ctx, "adult1");
+    let mine = contexts(&ctx).remove(0);
+    let old = ["pa", "pb"].map(|id| session::Context {
+        id: id.into(),
+        ..mine.clone()
+    });
+    for c in &old {
+        legacy.set(&c.account(), &Secret::new("{}")).unwrap();
+    }
+    let index = session::Index::beside(&ctx.store.path().unwrap());
+    index.save(&old).unwrap();
+    let asked = commands::auth::reset_question(&ctx);
+    assert!(asked.contains("the 2 mychart 0.4 kept"), "{asked}");
+    let reset = || commands::auth::run(&ctx, &AuthCmd::Reset { force: true });
+
+    let kept = std::fs::read(index.path()).unwrap();
+    std::fs::write(index.path(), "{").unwrap();
+    assert_eq!(reset().unwrap_err().exit_code(), 1);
+    assert_eq!(files(dir.path()).len(), 1);
+    std::fs::write(index.path(), &kept).unwrap();
+
+    legacy.cut_off();
+    assert_eq!(reset().unwrap_err().exit_code(), 5);
+    assert_eq!(
+        (index.load().unwrap().len(), files(dir.path()).len()),
+        (2, 1)
+    );
+    legacy.reconnect();
+
+    reset().unwrap();
+    assert!(files(dir.path()).is_empty());
+    assert!(!index.path().exists());
+    assert_eq!(legacy.reads(), 0);
+    for c in &old {
+        assert!(legacy.get(&c.account()).unwrap().is_none());
+    }
+    // Nothing left: the same again.
+    reset().unwrap();
+}
+
 /// `profiles remove` asks first (exit 6 when it cannot), then deletes the
 /// profile's sign-ins, its browser profile and the profile.
 #[test]

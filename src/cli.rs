@@ -22,7 +22,7 @@ impl FlagHelp for Help {
 /// Epic's patient-access SMART on FHIR API. Unofficial; not affiliated with
 /// Epic Systems.
 #[derive(Parser, Debug)]
-#[command(name = "mychart", version, about, long_about = None)]
+#[command(name = "mychart", version, long_version = pk_cli_core::version!(), about, long_about = None)]
 pub struct Cli {
     #[command(flatten)]
     pub common: CommonArgs,
@@ -86,6 +86,7 @@ impl Command {
     pub fn without_profile(&self) -> Option<&'static str> {
         match self {
             Command::Auth(AuthCmd::Probe(_)) => Some("auth probe"),
+            Command::Auth(AuthCmd::Key(_)) => Some("auth key"),
             Command::Auth(AuthCmd::Reset { .. }) => Some("auth reset"),
             Command::Auth(_)
             | Command::Patients(_)
@@ -150,10 +151,15 @@ pub enum AuthCmd {
     /// without signing in: one request to its authorize endpoint, no
     /// browser, no Keychain (auth-probe/v1).
     Probe(ProbeArgs),
+    /// Read the vault's key from the Keychain past every cache and say whether
+    /// macOS had to ask (auth-key/v1). The first command to run after an
+    /// install, with someone at the screen.
+    Key(pk_cli_auth::key::KeyArgs),
     /// Remove every stored sign-in and the vault's key from the Keychain
     /// (auth-reset/v1): the way out when the key is lost. Every --config
-    /// shares the one vault, so the sign-ins of the others go too. No
-    /// organization is told. Asks first; without a terminal it needs --force
+    /// shares the one vault, so the sign-ins of the others go too, and the
+    /// ones mychart 0.4 kept that this config still lists. No organization is
+    /// told. Asks first; without a terminal it needs --force
     /// (exit 6).
     Reset {
         /// Do not ask first.

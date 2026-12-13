@@ -197,6 +197,17 @@ impl Index {
         all.retain(|c| !(c.organization == organization && c.id == patient));
         self.save(&all)
     }
+
+    /// The last row left it: the file goes.
+    pub fn delete(&self) -> Result<(), CliError> {
+        match std::fs::remove_file(&self.path) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => Err(CliError::Other(format!(
+                "removing {}: {e}",
+                self.path.display()
+            ))),
+            _ => Ok(()),
+        }
+    }
 }
 
 /// Resolve `--patient` against the held contexts: with none given and one
@@ -380,8 +391,6 @@ struct Inner<T> {
     reissued: Mutex<Option<String>>,
     /// The token the source last handed out; `None` after it failed.
     last_sent: Mutex<Option<String>>,
-    /// Why this run has no token to go on with: the first renewal that failed.
-    failed: Mutex<Option<CliError>>,
     note: Option<Note>,
 }
 
@@ -429,7 +438,6 @@ impl<T: Transport + Clone + Send + Sync + 'static> Live<T> {
                 session: Mutex::new(stored),
                 reissued: Mutex::new(None),
                 last_sent: Mutex::new(None),
-                failed: Mutex::new(None),
                 note,
             }),
         };
@@ -516,14 +524,9 @@ impl<T: Transport + Clone + Send + Sync + 'static> Live<T> {
         Ok(renewed)
     }
 
-    /// The token source for `pk_med_fhir::FhirClient::bearer_with`.
-    ///
-    /// The first failure is the run's: an export of many requests sends nothing
-    /// and waits for nothing again for each, and stops ([`Self::failed`]).
+    /// The token source for `pk_med_fhir::FhirClient::bearer_with`, whose first
+    /// error ends the run.
     pub fn token(&self, refused: Option<&Secret>) -> Result<Secret, CliError> {
-        if let Some(e) = self.failed() {
-            return Err(e);
-        }
         let session = match refused {
             None => self.fresh(),
             Some(t) => self.after_refusal(t.expose()),
@@ -532,13 +535,7 @@ impl<T: Transport + Clone + Send + Sync + 'static> Live<T> {
             &self.inner.last_sent,
             session.as_ref().ok().map(|s| s.tokens.access_token.clone()),
         );
-        put(&self.inner.failed, session.as_ref().err().cloned());
         Ok(session?.bearer())
-    }
-
-    /// The renewal that failed, when one did: the run has no sign-in to go on with.
-    pub fn failed(&self) -> Option<CliError> {
-        held(&self.inner.failed)
     }
 
     /// A request ended on a 401 after this run renewed: the organization

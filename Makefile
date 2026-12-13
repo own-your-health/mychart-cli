@@ -70,7 +70,7 @@ smoke: release
 	@$(SMOKE) patients list --json --profile smoke1 >/dev/null
 	@! $(SMOKE) auth status --json >/dev/null 2>&1
 	@for c in "orgs list" "orgs search" "orgs refresh" "auth login" "auth status" \
-		"auth logout" "auth reset" "patients list" "records export" "documents list" \
+		"auth logout" "auth key" "auth reset" "patients list" "records export" "documents list" \
 		"documents download" "api" "config set" "profiles list" "profiles add" \
 		"profiles rename" \
 		"profiles remove" "profiles leftovers" "profiles migrate"; do \

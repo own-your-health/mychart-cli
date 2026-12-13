@@ -3,6 +3,7 @@
 use std::cell::RefCell;
 use std::time::Duration;
 
+use pk_cli_auth::key::KeyArgs;
 use pk_cli_auth::oauth::{random_token, AuthorizationRequest, ClientAuth, OAuthClient, Pkce};
 use pk_cli_auth::profile::{browser_signin, store_signin, vault_leftovers};
 use pk_cli_auth::vault::{Held, KEY_UNUSABLE};
@@ -25,7 +26,7 @@ use crate::fhir::Fhir;
 use crate::orgs::{self, Org};
 use crate::registration::{self, Which};
 use crate::session::{self, now, Context, ProfileSettings};
-use crate::vault::{Sessions, UPDATE_REMEDY};
+use crate::vault::{lost_key, Sessions, UPDATE_REMEDY};
 
 /// The per-install key's size. Epic accepts RS384 with 2048 bits or more;
 /// 3072 is NIST's size for keys used past 2030.
@@ -41,7 +42,18 @@ pub fn run(ctx: &Ctx, cmd: &AuthCmd) -> Result<(), CliError> {
         AuthCmd::Status => status(ctx),
         AuthCmd::Logout(args) => logout(ctx, args),
         AuthCmd::Probe(args) => probe(ctx, args),
+        AuthCmd::Key(args) => key(ctx, args),
         AuthCmd::Reset { force } => reset(ctx, *force),
+    }
+}
+
+/// `auth key`: a lost key names `auth reset`, as every other read of the vault
+/// does.
+fn key(ctx: &Ctx, args: &KeyArgs) -> Result<(), CliError> {
+    let check = ctx.vault.check_key(args)?.map_failure(lost_key);
+    match check.emit(ctx.json()) {
+        0 => Ok(()),
+        code => std::process::exit(code),
     }
 }
 
@@ -778,7 +790,8 @@ fn logout(ctx: &Ctx, args: &LogoutArgs) -> Result<(), CliError> {
 
 /// What `auth reset` asks. One vault serves every `--config`, so it names how many
 /// sign-ins no profile of this one has, when the vault can be listed without a
-/// keychain dialog; its key is often why one resets it.
+/// keychain dialog (its key is often why one resets it), and how many mychart 0.4
+/// kept.
 pub fn reset_question(ctx: &Ctx) -> String {
     let quietly = LeftoversArgs {
         no_dialog: true,
@@ -795,9 +808,18 @@ pub fn reset_question(ctx: &Ctx) -> String {
         Ok(1) => ", 1 of them of no profile in this config".into(),
         Ok(n) => format!(", {n} of them of no profile in this config"),
     };
+    let earlier = match ctx.legacy_index().and_then(|i| i.load()) {
+        Ok(rows) if rows.is_empty() => String::new(),
+        Ok(rows) if rows.len() == 1 => format!(", the 1 {BIN} 0.4 kept that is in no profile yet"),
+        Ok(rows) => format!(
+            ", the {} {BIN} 0.4 kept that are in no profile yet",
+            rows.len()
+        ),
+        Err(_) => String::new(),
+    };
     format!(
-        "Remove every sign-in in {BIN}'s vault{others}, and the vault's key? Every --config shares \
-         the vault. No organization is told. You sign each patient in again yourself after, and \
+        "Remove every sign-in in {BIN}'s vault{others}{earlier}, and the vault's key? Every \
+         --config shares the vault. No organization is told. You sign each patient in again yourself after, and \
          approve the sharing in MyChart again"
     )
 }
@@ -807,15 +829,32 @@ pub fn reset_question(ctx: &Ctx) -> String {
 /// profiles, the patients they list and the browser profiles stay. It asks on a
 /// terminal and needs `--force` otherwise (exit 6), decided before the vault is
 /// opened.
+///
+/// The sign-ins mychart 0.4 kept, a Keychain item each, go too, with their rows in
+/// `contexts.json`: first, by their names and unread, so a Keychain that refuses
+/// one leaves its row for the next run. An index that does not read is an error
+/// before anything goes, since it alone names them.
 fn reset(ctx: &Ctx, force: bool) -> Result<(), CliError> {
     let what = "remove every --config's sign-ins and the vault's key";
     confirm::require_confirmable(force, ctx.common.interactive(), what)?;
     if !force {
         confirm::confirm(force, &reset_question(ctx))?;
     }
+    let index = ctx.legacy_index()?;
+    let earlier = index.load()?;
     ctx.note_vault();
-    let removed = ctx.lock.forget(|| ctx.vault.clear())?;
-    let v = json!({ "removed": removed });
+    let removed = ctx.lock.forget(|| {
+        let mut gone = 0;
+        for row in &earlier {
+            gone += usize::from(ctx.legacy.delete(&row.account())?);
+            index.remove(&row.organization, &row.id)?;
+        }
+        if !earlier.is_empty() {
+            index.delete()?;
+        }
+        Ok(gone + ctx.vault.clear()?)
+    })?;
+    let v = json!({ "sessions_removed": removed });
     output::emit(ctx.json(), "auth-reset", v, |_| {
         println!("removed {removed} stored sign-in(s) and the vault's key");
     });

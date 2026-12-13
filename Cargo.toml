@@ -29,9 +29,9 @@ pk-cli-auth = { git = "https://github.com/piekstra/cli-common", tag = "v0.56.0" 
 pk-cli-http = { git = "https://github.com/piekstra/cli-common", tag = "v0.56.0" }
 pk-cli-documents = { git = "https://github.com/piekstra/cli-common", tag = "v0.56.0" }
 pk-cli-browser = { git = "https://github.com/piekstra/cli-common", tag = "v0.56.0" }
-pk-med-records = { git = "https://github.com/own-your-health/medical-common", tag = "v0.6.18" }
-pk-med-fhir = { git = "https://github.com/own-your-health/medical-common", tag = "v0.6.18" }
-pk-med-smart = { git = "https://github.com/own-your-health/medical-common", tag = "v0.6.18", features = ["rsa", "browser"] }
+pk-med-records = { git = "https://github.com/own-your-health/medical-common", tag = "v0.6.19" }
+pk-med-fhir = { git = "https://github.com/own-your-health/medical-common", tag = "v0.6.19" }
+pk-med-smart = { git = "https://github.com/own-your-health/medical-common", tag = "v0.6.19", features = ["rsa", "browser"] }
 clap = { version = "4", features = ["derive", "env"] }
 clap_complete = "4"
 serde = { version = "1", features = ["derive"] }
@@ -41,7 +41,7 @@ base64 = "0.22"
 sha2 = "0.11"
 
 [dev-dependencies]
-pk-med-records = { git = "https://github.com/own-your-health/medical-common", tag = "v0.6.18", features = ["test-util"] }
+pk-med-records = { git = "https://github.com/own-your-health/medical-common", tag = "v0.6.19", features = ["test-util"] }
 assert_cmd = "2"
 predicates = "3"
 tempfile = "3"
