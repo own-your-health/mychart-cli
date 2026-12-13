@@ -46,20 +46,18 @@ pub fn run(ctx: &Ctx, cmd: &ConfigCmd) -> Result<(), CliError> {
             Ok(())
         }
         ConfigCmd::Set { key, value } => {
-            let mut cfg: Config = ctx.config()?;
-            cfg.set(key, value)?;
-            // A port the published page does not forward to is refused
-            // here, whichever of the two keys came second, and the file
-            // keeps its old value.
-            cfg.check_redirect()?;
-            ctx.store.save(&cfg)?;
+            ctx.update(|cfg| {
+                cfg.set(key, value)?;
+                // A port the published page does not forward to is refused
+                // here, whichever of the two keys came second, and the file
+                // keeps its old value.
+                cfg.check_redirect()
+            })?;
             ctx.note(format!("{key} set"));
             Ok(())
         }
         ConfigCmd::Unset { key } => {
-            let mut cfg: Config = ctx.config()?;
-            cfg.unset(key)?;
-            ctx.store.save(&cfg)?;
+            ctx.update(|cfg| cfg.unset(key))?;
             ctx.note(format!("{key} unset"));
             Ok(())
         }

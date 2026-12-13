@@ -158,10 +158,9 @@ with Epic's error code (`4`: the app does not list the redirect). Then:
 
 ```sh
 mychart profiles add test-sandbox
-export MYCHART_PROFILE=test-sandbox
-mychart auth login --org sandbox --label test
-mychart patients list
-mychart records export --org sandbox --patient test --ndjson | head -c 300
+mychart auth login --profile test-sandbox --org sandbox --label test
+mychart patients list --profile test-sandbox
+mychart records export --profile test-sandbox --org sandbox --patient test --ndjson | head -c 300
 ```
 
 A profile is one MyChart account at one organization; the sign-in opens

@@ -249,6 +249,10 @@ impl<T: Wire> Fhir<T> {
     /// follow (a dot segment, a Binary URL that names no Binary).
     fn failure(&self, e: CliError, refused_name: &'static str) -> Failure {
         let e = self.settle(e);
+        // No token for this request is none for the next one either.
+        if let Some(e) = self.live.as_ref().and_then(Live::failed) {
+            return Failure::from(e);
+        }
         if e.is_auth() {
             return if e.reason() == Some(Reason::Forbidden) {
                 Failure::Skip {

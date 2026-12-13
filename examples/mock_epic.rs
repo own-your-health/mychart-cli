@@ -24,9 +24,8 @@ fn main() {
          mychart config set directory_url {}\n  \
          mychart config set client_id {}\n  \
          mychart profiles add mock\n  \
-         export MYCHART_PROFILE=mock\n  \
-         mychart auth login --org {} --label adult1\n  \
-         mychart records export --patient adult1 --ndjson | head -c 400\n\n\
+         mychart auth login --profile mock --org {} --label adult1\n  \
+         mychart records export --profile mock --patient adult1 --ndjson | head -c 400\n\n\
          `auth login` opens the profile's Chrome window, where the mock's sign-in redirects\n\
          straight back; where Chrome cannot open, the stand-in browser (curl) follows the\n\
          redirect instead. `--child` signs in a child through proxy access instead. Ctrl-C\n\
