@@ -15,9 +15,7 @@ use pk_cli_auth::vault::{Held, QuietLoad, Vault, KEY_UNUSABLE};
 use pk_cli_config::profile::{ProfileName, StoredProfile};
 use pk_cli_config::ConfigStore;
 use pk_cli_core::{CliError, Reason};
-use pk_cli_secrets::Secret;
-use pk_med_smart::{ProfileSessions, SessionStore, SmartSession, SESSION_FORMAT};
-use serde_json::Value;
+use pk_med_smart::{ProfileSessions, SessionStore, SmartSession};
 
 use crate::commands::BIN;
 use crate::config::Config;
@@ -109,19 +107,6 @@ impl Sessions {
         self.vault.contains(&self.entry_name(account)?)
     }
 
-    /// Whether the entry of `account` says that it is of a format past this
-    /// release's.
-    fn newer(&self, account: &str) -> Result<bool, CliError> {
-        let read = |text: &Secret| Ok(serde_json::from_str::<Value>(text.expose()).ok());
-        let held = self.vault.held(&self.entry_name(account)?, read)?;
-        let Held::Is(v) = held else {
-            return Ok(false);
-        };
-        Ok(v["format"]
-            .as_u64()
-            .is_some_and(|f| f > u64::from(SESSION_FORMAT)))
-    }
-
     /// Whether a sign-in could be stored, asked before a window opens: the
     /// profile is there and the keychain gives the vault's key.
     pub fn before_signin(&self) -> Result<(), CliError> {
@@ -141,16 +126,6 @@ impl SessionStore for Sessions {
                 false => e,
             }
         })?;
-        // pk-med-smart looks at the format of a session it can read. One of a newer
-        // mychart in another shape is not damaged either.
-        if let Held::Lost(e) = &held {
-            if e.reason() != Some(KEY_UNUSABLE) && self.newer(account)? {
-                return Err(CliError::Auth(
-                    "the stored sign-in was written by a newer mychart".into(),
-                )
-                .with_remedy(UPDATE_REMEDY));
-            }
-        }
         Ok(held.map_lost(|e| match e.reason() {
             Some(KEY_UNUSABLE) => lost_key(e),
             // Exit 3 like any sign-in that no longer works: the remedy is
@@ -182,6 +157,8 @@ impl SessionStore for Sessions {
 mod tests {
     use super::*;
     use pk_cli_auth::vault::MemoryKeys;
+    use pk_cli_secrets::Secret;
+    use pk_med_smart::SESSION_FORMAT;
 
     /// A profile added before storage names: its storage name is its name.
     fn sessions(dir: &std::path::Path, keys: &Arc<MemoryKeys>) -> Sessions {
