@@ -2429,6 +2429,14 @@ fn a_lost_vault_key_is_named_and_reset() {
             .contains("mychart auth login --profile adult1 --org <ORG>"),
         "{v}"
     );
+    let text = commands::auth::reset_text(&v);
+    assert!(
+        text.starts_with(
+            "removed 3 stored sign-in(s) and the vault's key\nSign in again: `mychart auth login \
+             --profile adult1 --org <ORG>`"
+        ),
+        "{text}"
+    );
     assert!(files(dir).is_empty());
     reopen(&mut ctx, dir, &keys);
     ctx.update(|c| {

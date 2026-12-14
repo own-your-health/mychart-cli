@@ -851,15 +851,22 @@ fn reset(ctx: &Ctx, force: bool) -> Result<(), CliError> {
     }
     let v = reset_done(ctx)?;
     output::emit(ctx.json(), "auth-reset", v, |v| {
-        println!(
-            "removed {} stored sign-in(s) and the vault's key",
-            v["entries_removed"]
-        );
-        if let Some(r) = v["remedy"].as_str() {
-            println!("{}", capitalised(r));
-        }
+        println!("{}", reset_text(v))
     });
     Ok(())
+}
+
+/// What `auth reset` prints without `--json`: the count, then the remedy.
+pub fn reset_text(v: &Value) -> String {
+    let mut text = format!(
+        "removed {} stored sign-in(s) and the vault's key",
+        v["entries_removed"]
+    );
+    if let Some(r) = v["remedy"].as_str() {
+        text.push('\n');
+        text.push_str(&capitalised(r));
+    }
+    text
 }
 
 /// `s` with its first letter upper case, whatever its width in bytes.
