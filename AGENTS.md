@@ -125,7 +125,8 @@ Medical records are the most sensitive data a household has.
   or called gone. `auth login` asks for the vault's key before a window opens.
   `auth logout`, `profiles remove` and `auth reset` need no key. A patient the
   config lists with no stored sign-in (`Stored::Missing`) is what an interrupted
-  sign-in or an `auth reset` leaves: `auth status` shows `status.stored: false`.
+  sign-in or an `auth reset` leaves: `auth status` shows `status.stored: false`,
+  and `true` on every other row.
   The vault's entries are counted by cli-common's `Vault::entry_count`.
 - A run ends at its first failed renewal, and at its next request once its sign-in
   was removed: `FhirClient` keeps the first error of its token source, and

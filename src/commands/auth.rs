@@ -600,8 +600,11 @@ pub fn status_row(c: &Context, stored: &Stored) -> Value {
     if let Stored::Missing = stored {
         // A sign-in cut off between its config write and its vault write, or an
         // `auth reset`: the patient is listed, and a sign-in mends it.
-        row["status"] = json!({ "authenticated": false, "renewable": false, "stored": false });
+        row["status"] = json!({ "authenticated": false, "renewable": false });
     }
+    // Every row says whether a sign-in is stored for it, one that does not read
+    // included.
+    row["status"]["stored"] = (!matches!(stored, Stored::Missing)).into();
     row
 }
 
@@ -853,10 +856,19 @@ fn reset(ctx: &Ctx, force: bool) -> Result<(), CliError> {
             v["entries_removed"]
         );
         if let Some(r) = v["remedy"].as_str() {
-            println!("{}{}", r[..1].to_uppercase(), &r[1..]);
+            println!("{}", capitalised(r));
         }
     });
     Ok(())
+}
+
+/// `s` with its first letter upper case, whatever its width in bytes.
+pub fn capitalised(s: &str) -> String {
+    let mut chars = s.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => String::new(),
+    }
 }
 
 /// The reset itself, after its question, and its `auth-reset/v1` fields.
@@ -876,8 +888,8 @@ pub fn reset_done(ctx: &Ctx) -> Result<Value, CliError> {
         Ok(gone + ctx.vault.clear()?)
     })?;
     // The profiles of this config that listed patients: each signs in again.
-    let again: Vec<String> = match ctx.configured() {
-        Ok(profiles) => profiles
+    let again: Result<Vec<String>, CliError> = ctx.configured().map(|profiles| {
+        profiles
             .names()
             .filter(|n| {
                 profiles
@@ -885,9 +897,8 @@ pub fn reset_done(ctx: &Ctx) -> Result<Value, CliError> {
                     .is_ok_and(|s| !s.contexts.is_empty())
             })
             .map(|n| format!("`{BIN} auth login --profile {n} --org <ORG>`"))
-            .collect(),
-        Err(_) => Vec::new(),
-    };
+            .collect()
+    });
     // The family's `auth-reset/v1` (cli-common DESIGN §2.5): `entries_removed`.
     // `sessions_removed` is v0.8's name for the count, deprecated, and goes at
     // the next minor.
@@ -896,8 +907,18 @@ pub fn reset_done(ctx: &Ctx) -> Result<Value, CliError> {
         "sessions_removed": removed,
         "ended_at_provider": false,
     });
-    if !again.is_empty() {
-        v["remedy"] = format!("sign in again: {}", again.join(", ")).into();
+    match again {
+        Ok(again) if again.is_empty() => {}
+        Ok(again) => v["remedy"] = format!("sign in again: {}", again.join(", ")).into(),
+        // Who signed in is not known: the remedy says so, and why.
+        Err(e) => {
+            v["remedy"] = format!(
+                "sign in again with `{BIN} auth login --profile <NAME> --org <ORG>` for each \
+                 profile that listed patients; which ones is not known, since this config did \
+                 not read: {e}"
+            )
+            .into()
+        }
     }
     Ok(v)
 }

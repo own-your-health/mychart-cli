@@ -121,7 +121,7 @@ Release assets: `mychart-<target>.tar.gz` and `.sha256` for
 | `orgs refresh\|list\|search` | Epic's directory of organizations (`org-list/v1`), downloaded at most weekly into `~/.cache/mychart` |
 | `profiles list\|add\|rename\|remove\|leftovers\|migrate` | The logins this install signs in as, one per MyChart account at an organization, and what is kept that no profile has (`profile-list/v1`, `profile-change/v1`, `profile-leftovers/v1`, `profile-leftover-removed/v1`); `migrate [--org <ORG>] [--patient <WHO>]` moves one login's sign-ins from mychart 0.4 into one, for good |
 | `auth login --org <ORG> [--label <WHO>]` | Standalone patient launch in the profile's Chrome window (PKCE), then Epic's dynamic client registration so access lasts for the period chosen in MyChart |
-| `auth status` / `auth logout [--forget]` / `auth reset` | Each of the profile's sign-ins and its state (`auth-status/v1`), and whether this install has its client ids (`clients`); remove one or all, and with `--forget` the settings other than profiles; `reset` removes every sign-in and the vault's key, for every `--config`, with what mychart 0.4 kept and this config lists, and asks first (`auth-reset/v1`, the family's: `entries_removed`, and `sessions_removed`, the same count, deprecated: it goes at the next minor version; its `remedy` names `mychart auth login --profile <NAME> --org <ORG>` for each profile of this config that listed patients). A listed patient with no stored sign-in, as after an interrupted sign-in or a reset, has `status.stored: false` in `auth status` |
+| `auth status` / `auth logout [--forget]` / `auth reset` | Each of the profile's sign-ins and its state (`auth-status/v1`), and whether this install has its client ids (`clients`); remove one or all, and with `--forget` the settings other than profiles; `reset` removes every sign-in and the vault's key, for every `--config`, with what mychart 0.4 kept and this config lists, and asks first (`auth-reset/v1`, the family's: `entries_removed`, and `sessions_removed`, the same count, deprecated: it goes at the next minor version; its `remedy` names `mychart auth login --profile <NAME> --org <ORG>` for each profile of this config that listed patients). Each row of `auth status` has `status.stored`: `true` when a sign-in is stored for the patient, one that does not read included, and `false` for a listed patient with none, as after an interrupted sign-in or a reset. When the config does not read, the reset's `remedy` says that who signs in again is not known, and why |
 | `auth key [--no-dialog] [--wait <SECONDS>]` | Asks the keychain for the vault's key and says what it did (`auth-key/v1`). Run it first after an install, at the screen |
 | `auth probe --org <ORG>` | Whether the organization knows this app's client id and redirect, without signing in (`auth-probe/v1`) |
 | `patients list [--status]` | The patients signed in, each with `self` or `proxy` (`patient-list/v1`) |
@@ -155,9 +155,10 @@ code: exit 1 at a terminal, exit 3 without one past its wait, and exit 3 from
 that must tell "allow the keychain's dialog" from "sign in again" reads
 `error.reason`.
 
-`records export --ndjson` that fails before its stream begins, without
-`--json`, prints the error line, then its `--json` error document as the last
-line of stderr, so medrec reads why; stdout stays empty.
+`records export --ndjson` that fails before its stream begins prints the error
+line, then its `--json` error document as the last line of stderr, so medrec
+reads why; stdout stays empty. `--ndjson` with `--json` is refused (exit 2),
+with its document on stdout as `--json` asks, since no stream begins.
 
 ## Profiles
 
@@ -188,8 +189,8 @@ sign-ins. Scripts change where they relied on one of these:
   `ended_at_provider: false` and a `remedy` naming the profiles to sign in again.
   `sessions_removed`, the same count, is still there and deprecated: it goes at
   the next minor version.
-- `auth status` marks a patient listed with no stored sign-in: `status.stored:
-  false`.
+- `auth status` has `status.stored` on every row: `false` for a patient listed
+  with no stored sign-in, `true` otherwise.
 - A command that nobody watches no longer waits for ever for the keychain:
   without a terminal it ends after 60 seconds with exit 3 (`key_not_read`).
 - A missing, unknown or malformed `--profile` has a reason in the JSON error:

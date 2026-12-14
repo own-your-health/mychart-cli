@@ -17,6 +17,9 @@ use mychart::commands::{self, Ctx};
 use mychart::config::Config;
 use std::sync::Arc;
 
+/// `auth key`'s exit code for a vault key that is lost: 1, as the README says.
+const KEY_LOST_EXIT: i32 = 1;
+
 use mychart::session::{self, Live};
 use mychart::vault::Sessions;
 use pk_cli_auth::refresh_lock::RefreshLock;
@@ -2403,6 +2406,13 @@ fn a_lost_vault_key_is_named_and_reset() {
     ] {
         assert!(e.remedy().unwrap().contains("mychart auth reset"), "{e}");
     }
+    // `auth key` reports the lost key and returns its exit code through `run`,
+    // for `main` to end with.
+    let key = AuthCmd::Key(pk_cli_auth::key::KeyArgs {
+        no_dialog: true,
+        wait: None,
+    });
+    assert_eq!(commands::auth::run(&ctx, &key).unwrap(), KEY_LOST_EXIT);
     let reset = |ctx: &Ctx, force| commands::auth::run(ctx, &AuthCmd::Reset { force });
     assert_eq!(reset(&ctx, false).unwrap_err().exit_code(), 6);
     assert_eq!(files(dir).len(), 3);
@@ -2666,4 +2676,43 @@ fn a_listed_patient_with_no_sign_in_says_it_is_not_stored() {
     assert_eq!(row["status"]["stored"], false, "{row}");
     assert_eq!(row["status"]["authenticated"], false, "{row}");
     assert_eq!(row["credential_in_keychain"], false, "{row}");
+}
+
+/// Every status row says whether its sign-in is stored: a signed-in one too.
+#[test]
+fn a_signed_in_patient_says_it_is_stored() {
+    let mock = MockEpic::start();
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = ctx(dir.path(), &mock, |_| {});
+    login(&ctx, "adult1");
+    let c = contexts(&ctx).remove(0);
+    let profile = acct1(&ctx);
+    let stored = commands::auth::stored(&ctx, &profile, &c).unwrap();
+    let row = commands::auth::status_row(&c, &stored);
+    assert_eq!(row["status"]["stored"], true, "{row}");
+}
+
+/// A config that does not read: the reset's remedy says who signs in again is
+/// not known, and why, in place of none.
+#[test]
+fn a_reset_whose_config_does_not_read_says_so_in_its_remedy() {
+    let mock = MockEpic::start();
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = ctx(dir.path(), &mock, |_| {});
+    login(&ctx, "adult1");
+    std::fs::write(dir.path().join("config.json"), "{broken").unwrap();
+    let v = commands::auth::reset_done(&ctx).unwrap();
+    let remedy = v["remedy"].as_str().unwrap();
+    assert!(remedy.contains("which ones is not known"), "{remedy}");
+    assert!(
+        remedy.contains("mychart auth login --profile <NAME>"),
+        "{remedy}"
+    );
+}
+
+#[test]
+fn capitalised_takes_the_first_letter_whatever_its_width() {
+    assert_eq!(commands::auth::capitalised("sign in"), "Sign in");
+    assert_eq!(commands::auth::capitalised("été"), "Été");
+    assert_eq!(commands::auth::capitalised(""), "");
 }
