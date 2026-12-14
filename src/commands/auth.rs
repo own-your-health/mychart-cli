@@ -36,25 +36,26 @@ fn now_u64() -> u64 {
     now().max(0) as u64
 }
 
-pub fn run(ctx: &Ctx, cmd: &AuthCmd) -> Result<(), CliError> {
-    match cmd {
+/// The command; `Ok` with the exit code to end with: a report's own (`auth
+/// key`), else 0.
+pub fn run(ctx: &Ctx, cmd: &AuthCmd) -> Result<i32, CliError> {
+    let done = match cmd {
+        AuthCmd::Key(args) => return key(ctx, args),
         AuthCmd::Login(args) => login(ctx, args),
         AuthCmd::Status => status(ctx),
         AuthCmd::Logout(args) => logout(ctx, args),
         AuthCmd::Probe(args) => probe(ctx, args),
-        AuthCmd::Key(args) => key(ctx, args),
         AuthCmd::Reset { force } => reset(ctx, *force),
-    }
+    };
+    done.map(|()| 0)
 }
 
 /// `auth key`: a lost key names `auth reset`, as every other read of the vault
-/// does.
-fn key(ctx: &Ctx, args: &KeyArgs) -> Result<(), CliError> {
+/// does. Its report is printed here, and its exit code returned for `main` to
+/// end with: an error returned as well would print a second document.
+fn key(ctx: &Ctx, args: &KeyArgs) -> Result<i32, CliError> {
     let check = ctx.vault.check_key(args)?.map_failure(lost_key);
-    match check.emit(ctx.json()) {
-        0 => Ok(()),
-        code => std::process::exit(code),
-    }
+    Ok(check.emit(ctx.json()))
 }
 
 /// A label names a person in this household; it travels in commands and in
@@ -596,6 +597,14 @@ pub fn status_row(c: &Context, stored: &Stored) -> Value {
         });
     }
     row["credential_in_keychain"] = stored.in_keychain().into();
+    if let Stored::Missing = stored {
+        // A sign-in cut off between its config write and its vault write, or an
+        // `auth reset`: the patient is listed, and a sign-in mends it.
+        row["status"] = json!({ "authenticated": false, "renewable": false });
+    }
+    // Every row says whether a sign-in is stored for it, one that does not read
+    // included.
+    row["status"]["stored"] = (!matches!(stored, Stored::Missing)).into();
     row
 }
 
@@ -840,6 +849,37 @@ fn reset(ctx: &Ctx, force: bool) -> Result<(), CliError> {
     if !force {
         confirm::confirm(force, &reset_question(ctx))?;
     }
+    let v = reset_done(ctx)?;
+    output::emit(ctx.json(), "auth-reset", v, |v| {
+        println!("{}", reset_text(v))
+    });
+    Ok(())
+}
+
+/// What `auth reset` prints without `--json`: the count, then the remedy.
+pub fn reset_text(v: &Value) -> String {
+    let mut text = format!(
+        "removed {} stored sign-in(s) and the vault's key",
+        v["entries_removed"]
+    );
+    if let Some(r) = v["remedy"].as_str() {
+        text.push('\n');
+        text.push_str(&capitalised(r));
+    }
+    text
+}
+
+/// `s` with its first letter upper case, whatever its width in bytes.
+pub fn capitalised(s: &str) -> String {
+    let mut chars = s.chars();
+    match chars.next() {
+        Some(first) => first.to_uppercase().chain(chars).collect(),
+        None => String::new(),
+    }
+}
+
+/// The reset itself, after its question, and its `auth-reset/v1` fields.
+pub fn reset_done(ctx: &Ctx) -> Result<Value, CliError> {
     let index = ctx.legacy_index()?;
     let earlier = index.load()?;
     ctx.note_vault();
@@ -854,11 +894,42 @@ fn reset(ctx: &Ctx, force: bool) -> Result<(), CliError> {
         }
         Ok(gone + ctx.vault.clear()?)
     })?;
-    let v = json!({ "sessions_removed": removed });
-    output::emit(ctx.json(), "auth-reset", v, |_| {
-        println!("removed {removed} stored sign-in(s) and the vault's key");
+    // The profiles of this config that listed patients: each signs in again.
+    let again: Result<Vec<String>, CliError> = ctx.configured().map(|profiles| {
+        profiles
+            .names()
+            // One whose settings do not read may have listed patients: it is
+            // named too.
+            .filter(|n| {
+                profiles
+                    .settings::<ProfileSettings>(n)
+                    .map_or(true, |s| !s.contexts.is_empty())
+            })
+            .map(|n| format!("`{BIN} auth login --profile {n} --org <ORG>`"))
+            .collect()
     });
-    Ok(())
+    // The family's `auth-reset/v1` (cli-common DESIGN §2.5): `entries_removed`.
+    // `sessions_removed` is v0.8's name for the count, deprecated, and goes at
+    // the next minor.
+    let mut v = json!({
+        "entries_removed": removed,
+        "sessions_removed": removed,
+        "ended_at_provider": false,
+    });
+    match again {
+        Ok(again) if again.is_empty() => {}
+        Ok(again) => v["remedy"] = format!("sign in again: {}", again.join(", ")).into(),
+        // Who signed in is not known: the remedy says so, and why.
+        Err(e) => {
+            v["remedy"] = format!(
+                "sign in again with `{BIN} auth login --profile <NAME> --org <ORG>` for each \
+                 profile that listed patients; which ones is not known, since this config did \
+                 not read: {e}"
+            )
+            .into()
+        }
+    }
+    Ok(v)
 }
 
 #[cfg(test)]

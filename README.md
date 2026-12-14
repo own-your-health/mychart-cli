@@ -121,7 +121,7 @@ Release assets: `mychart-<target>.tar.gz` and `.sha256` for
 | `orgs refresh\|list\|search` | Epic's directory of organizations (`org-list/v1`), downloaded at most weekly into `~/.cache/mychart` |
 | `profiles list\|add\|rename\|remove\|leftovers\|migrate` | The logins this install signs in as, one per MyChart account at an organization, and what is kept that no profile has (`profile-list/v1`, `profile-change/v1`, `profile-leftovers/v1`, `profile-leftover-removed/v1`); `migrate [--org <ORG>] [--patient <WHO>]` moves one login's sign-ins from mychart 0.4 into one, for good |
 | `auth login --org <ORG> [--label <WHO>]` | Standalone patient launch in the profile's Chrome window (PKCE), then Epic's dynamic client registration so access lasts for the period chosen in MyChart |
-| `auth status` / `auth logout [--forget]` / `auth reset` | Each of the profile's sign-ins and its state (`auth-status/v1`), and whether this install has its client ids (`clients`); remove one or all, and with `--forget` the settings other than profiles; `reset` removes every sign-in and the vault's key, for every `--config`, with what mychart 0.4 kept and this config lists, and asks first (`auth-reset/v1`) |
+| `auth status` / `auth logout [--forget]` / `auth reset` | Each of the profile's sign-ins and its state (`auth-status/v1`), and whether this install has its client ids (`clients`); remove one or all, and with `--forget` the settings other than profiles; `reset` removes every sign-in and the vault's key, for every `--config`, with what mychart 0.4 kept and this config lists, and asks first (`auth-reset/v1`, the family's: `entries_removed`, and `sessions_removed`, the same count, deprecated: it goes at the next minor version; its `remedy` names `mychart auth login --profile <NAME> --org <ORG>` for each profile of this config that listed patients). Each row of `auth status` has `status.stored`: `true` when a sign-in is stored for the patient, one that does not read included, and `false` for a listed patient with none, as after an interrupted sign-in or a reset. When the config does not read, the reset's `remedy` says that who signs in again is not known, and why |
 | `auth key [--no-dialog] [--wait <SECONDS>]` | Asks the keychain for the vault's key and says what it did (`auth-key/v1`). Run it first after an install, at the screen |
 | `auth probe --org <ORG>` | Whether the organization knows this app's client id and redirect, without signing in (`auth-probe/v1`) |
 | `patients list [--status]` | The patients signed in, each with `self` or `proxy` (`patient-list/v1`) |
@@ -142,12 +142,23 @@ so one login's command never runs as another's. The other commands refuse it.
 | Exit code | When |
 | --- | --- |
 | 0 | ok |
-| 1 | other errors. From the keychain, for every command but `auth key`: the vault's key is lost (`mychart auth reset`), or it was not given: its dialog was denied, or the keychain is locked with nobody to ask (`error.reason` is `key_not_read`; nothing is lost, so run the command again and allow it). While the dialog is open the command waits |
+| 1 | other errors. From the keychain, for every command but `auth key`: the vault's key is lost (`mychart auth reset`), or it was not given at a terminal: its dialog was denied there, or the keychain is locked; nothing is lost, so run the command again and allow it. While the dialog is open the command waits |
 | 2 | usage |
-| 3 | no sign-in is stored, the organization ended it, or what is stored does not read. `error.remedy` has the command. Also `auth key` when it was not given the vault's key: a denied dialog, `--no-dialog` when one is needed, or `--wait` ran out (`error.reason` is `key_not_read`; nothing is lost) |
+| 3 | no sign-in is stored, the organization ended it, or what is stored does not read. `error.remedy` has the command. Also the vault's key not given with nobody to answer: a read without a terminal that waited 60 seconds for its dialog (`MYCHART_KEYCHAIN_WAIT` sets another wait in seconds, `0` for none; do not run it again at once, since each run raises another dialog: answer it, or run `mychart auth key` at the screen), `profiles leftovers` with `--no-dialog` or `--wait`, and `auth key` whenever it did not get the key (a denied dialog, `--no-dialog` when one is needed, `--wait` ran out) |
 | 4 | not found |
 | 5 | the organization or the network failed; the keychain is out of reach (`error.reason` is `keychain_unreachable`: the process outlived its login session, or runs with another HOME); or another mychart held the lock on the stored sign-ins for too long. After that last one `auth logout` has deleted the sign-ins: run it again to finish |
 | 6 | a command that asks first (`auth reset`, `profiles remove`, `profiles leftovers --remove`) without a terminal to ask on and without `--force` |
+
+A key that was not given has `error.reason` `key_not_read`, whatever the exit
+code: exit 1 at a terminal, exit 3 without one past its wait, and exit 3 from
+`auth key` always (cli-common's `auth key` contract, DESIGN.md §1.4). A script
+that must tell "allow the keychain's dialog" from "sign in again" reads
+`error.reason`.
+
+`records export --ndjson` that fails before its stream begins prints the error
+line, then its `--json` error document as the last line of stderr, so medrec
+reads why; stdout stays empty. `--ndjson` with `--json` is refused (exit 2),
+with its document on stdout as `--json` asks, since no stream begins.
 
 ## Profiles
 
@@ -171,7 +182,28 @@ bind the source again: `medrec --profile <FOLDER> refresh add --source <ID>
 
 ### Upgrading
 
-Nothing to do for sign-ins: the profiles you have keep their names, sign-ins and
+To v0.9.0 (cli-common v0.57.0, medical-common v0.6.21), nothing to do for
+sign-ins. Scripts change where they relied on one of these:
+
+- `auth-reset/v1` counts what went as `entries_removed`, with
+  `ended_at_provider: false` and a `remedy` naming the profiles to sign in again.
+  `sessions_removed`, the same count, is still there and deprecated: it goes at
+  the next minor version.
+- `auth status` has `status.stored` on every row: `false` for a patient listed
+  with no stored sign-in, `true` otherwise.
+- A command that nobody watches no longer waits for ever for the keychain:
+  without a terminal it ends after 60 seconds with exit 3 (`key_not_read`).
+- A missing, unknown or malformed `--profile` has a reason in the JSON error:
+  `profile_required`, `profile_unknown`, `profile_invalid`. Exit 2, as before.
+- `records export --ndjson` without `--json` that fails before its stream begins
+  ends stderr with its error document.
+
+Going back: the first `profiles add`, `rename` or `migrate` of this release
+keeps the config as it was, in `config.json.before-storage-names`. To return to
+v0.8.0, install it and put that file in the place of `config.json`. Profiles
+added since are not in it.
+
+From earlier versions, nothing to do for sign-ins: the profiles you have keep their names, sign-ins and
 settings. Scripts change where they relied on one of these:
 
 - `MYCHART_PROFILE` is not read. Pass `--profile`.
