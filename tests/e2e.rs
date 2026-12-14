@@ -2710,6 +2710,28 @@ fn a_reset_whose_config_does_not_read_says_so_in_its_remedy() {
     );
 }
 
+/// A profile whose settings do not read may have listed patients: the reset's
+/// remedy names it too.
+#[test]
+fn a_reset_names_a_profile_whose_settings_do_not_read() {
+    let mock = MockEpic::start();
+    let dir = tempfile::tempdir().unwrap();
+    let dir = dir.path();
+    let keys = Arc::new(MemoryKeys::new());
+    let ctx = upgraded(dir, &mock, &keys);
+    let config = dir.join("config.json");
+    let mut c: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(&config).unwrap()).unwrap();
+    c["profiles"]["adult1"]["contexts"] = "not a list".into();
+    std::fs::write(&config, c.to_string()).unwrap();
+    let v = commands::auth::reset_done(&ctx).unwrap();
+    let remedy = v["remedy"].as_str().unwrap();
+    assert!(
+        remedy.contains("mychart auth login --profile adult1 --org <ORG>"),
+        "{remedy}"
+    );
+}
+
 #[test]
 fn capitalised_takes_the_first_letter_whatever_its_width() {
     assert_eq!(commands::auth::capitalised("sign in"), "Sign in");

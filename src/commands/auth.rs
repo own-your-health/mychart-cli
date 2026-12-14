@@ -891,10 +891,12 @@ pub fn reset_done(ctx: &Ctx) -> Result<Value, CliError> {
     let again: Result<Vec<String>, CliError> = ctx.configured().map(|profiles| {
         profiles
             .names()
+            // One whose settings do not read may have listed patients: it is
+            // named too.
             .filter(|n| {
                 profiles
                     .settings::<ProfileSettings>(n)
-                    .is_ok_and(|s| !s.contexts.is_empty())
+                    .map_or(true, |s| !s.contexts.is_empty())
             })
             .map(|n| format!("`{BIN} auth login --profile {n} --org <ORG>`"))
             .collect()
