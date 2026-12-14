@@ -16,6 +16,9 @@ on this repository. Please do not open a public issue.
   the vault's key, for every `--config`, and the Keychain items of mychart 0.4
   that the config's `contexts.json` still lists, unread. A command that is still
   running with a sign-in that was removed stops at its next request. No organization is told of a removal.
+- **The config** holds no secret. The first storage name written to it leaves a
+  copy of the file as it was beside it, `config.json.before-storage-names`
+  (owner-only), for going back to a release before.
 - **Profiles** keep logins apart: every command that uses a sign-in names
   its profile, with no default, and each profile signs in in its own
   Chrome profile, so one MyChart account's cookies never sign in another.

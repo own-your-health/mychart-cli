@@ -2197,6 +2197,7 @@ fn try_login(ctx: &Ctx, label: &str) -> Result<(), CliError> {
             timeout: 1,
         }),
     )
+    .map(drop)
 }
 
 fn logout(ctx: &Ctx, patient: Option<&str>) -> Result<(), CliError> {
@@ -2208,6 +2209,7 @@ fn logout(ctx: &Ctx, patient: Option<&str>) -> Result<(), CliError> {
             forget: false,
         }),
     )
+    .map(drop)
 }
 
 fn profiles(ctx: &Ctx, cmd: ProfilesWithoutAdopt) -> Result<(), CliError> {
@@ -2346,7 +2348,10 @@ fn a_keychain_that_does_not_give_the_key_stops_with_nothing_changed() {
             }
         };
         expect("login", try_login(&ctx, "adult1"));
-        expect("status", commands::auth::run(&ctx, &AuthCmd::Status));
+        expect(
+            "status",
+            commands::auth::run(&ctx, &AuthCmd::Status).map(drop),
+        );
         let who = signed_in(&ctx, "adult1");
         let c = contexts_of(&ctx, "adult1").remove(0);
         let live = ctx.live(&commands::transport().unwrap(), &who, &c);
@@ -2401,7 +2406,19 @@ fn a_lost_vault_key_is_named_and_reset() {
     let reset = |ctx: &Ctx, force| commands::auth::run(ctx, &AuthCmd::Reset { force });
     assert_eq!(reset(&ctx, false).unwrap_err().exit_code(), 6);
     assert_eq!(files(dir).len(), 3);
-    reset(&ctx, true).unwrap();
+    // The family's `auth-reset/v1`: `entries_removed`, `sessions_removed` too
+    // (v0.8's name, deprecated), and who signs in again.
+    let v = commands::auth::reset_done(&ctx).unwrap();
+    assert_eq!(v["entries_removed"], 3, "{v}");
+    assert_eq!(v["sessions_removed"], v["entries_removed"], "{v}");
+    assert_eq!(v["ended_at_provider"], false, "{v}");
+    assert!(
+        v["remedy"]
+            .as_str()
+            .unwrap_or_default()
+            .contains("mychart auth login --profile adult1 --org <ORG>"),
+        "{v}"
+    );
     assert!(files(dir).is_empty());
     reopen(&mut ctx, dir, &keys);
     ctx.update(|c| {
@@ -2634,4 +2651,19 @@ fn a_profile_with_settings_that_do_not_read_is_removed_whole_or_not_at_all() {
     assert_eq!(files(dir).len(), 1);
     let adult1 = ProfileName::parse("adult1").unwrap();
     assert!(!ctx.configured().unwrap().contains(&adult1));
+}
+
+/// A patient listed with no stored sign-in, as an interrupted sign-in or an
+/// `auth reset` leaves: `status.stored` is false, and a sign-in mends it.
+#[test]
+fn a_listed_patient_with_no_sign_in_says_it_is_not_stored() {
+    let mock = MockEpic::start();
+    let dir = tempfile::tempdir().unwrap();
+    let ctx = ctx(dir.path(), &mock, |_| {});
+    login(&ctx, "adult1");
+    let c = contexts(&ctx).remove(0);
+    let row = commands::auth::status_row(&c, &commands::auth::Stored::Missing);
+    assert_eq!(row["status"]["stored"], false, "{row}");
+    assert_eq!(row["status"]["authenticated"], false, "{row}");
+    assert_eq!(row["credential_in_keychain"], false, "{row}");
 }

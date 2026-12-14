@@ -123,7 +123,10 @@ Medical records are the most sensitive data a household has.
 - `Sessions::held` tells a session that never reads from a keychain that did not
   give the key and from a newer mychart's session. Only the first may be replaced
   or called gone. `auth login` asks for the vault's key before a window opens.
-  `auth logout`, `profiles remove` and `auth reset` need no key.
+  `auth logout`, `profiles remove` and `auth reset` need no key. A patient the
+  config lists with no stored sign-in (`Stored::Missing`) is what an interrupted
+  sign-in or an `auth reset` leaves: `auth status` shows `status.stored: false`.
+  The vault's entries are counted by cli-common's `Vault::entry_count`.
 - A run ends at its first failed renewal, and at its next request once its sign-in
   was removed: `FhirClient` keeps the first error of its token source, and
   `Fhir::failure` asks `skippable` before it calls an error a skip.

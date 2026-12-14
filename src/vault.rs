@@ -55,11 +55,11 @@ pub fn sweep(vault: &Vault, gone: &StoredProfile) -> Result<bool, CliError> {
     }
 }
 
-/// How many sign-ins the vault holds, whoever's. Reads no keychain item.
+/// How many sign-ins the vault holds, whoever's: cli-common's
+/// `Vault::entry_count` (v0.57.0), which counts the files and reads no
+/// keychain item. One it cannot list counts as none.
 pub fn count(vault: &Vault) -> usize {
-    let files = std::fs::read_dir(vault.dir()).into_iter().flatten();
-    let entry = |f: &std::fs::DirEntry| f.path().extension().is_some_and(|e| e == "pkv");
-    files.flatten().filter(entry).count()
+    vault.entry_count().unwrap_or(0)
 }
 
 /// One profile's sign-ins in the vault, one `SmartSession` per account. Each
